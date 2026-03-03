@@ -22,3 +22,9 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# opensrc - source code for packages
+opensrc/
+
+# bruno collection workspace
+bruno/
