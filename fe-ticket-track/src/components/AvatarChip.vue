@@ -2,6 +2,10 @@
 import { computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 
+defineEmits<{
+  click: []
+}>()
+
 const auth = useAuthStore()
 
 const initials = computed(() => {
@@ -14,15 +18,26 @@ const initials = computed(() => {
       .join('') || 'U'
   )
 })
+
+const displayName = computed(() => auth.user?.name ?? 'Pengguna')
+const displayRole = computed(() => (auth.user?.role === 'admin' ? 'Admin' : 'User'))
 </script>
 
 <template>
-  <div class="flex items-center gap-2 rounded-full bg-blue-50 pl-1 pr-3 py-1">
+  <button
+    class="flex min-h-11 items-center gap-3 rounded-full border border-slate-300 bg-white py-1 pl-1 pr-3 text-left shadow-sm transition-colors duration-200 hover:border-blue-200 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+    type="button"
+    @click="$emit('click')"
+  >
     <div
-      class="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white"
+      class="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white"
     >
       {{ initials }}
     </div>
-    <span class="material-symbols-outlined text-sm text-gray-500">expand_more</span>
-  </div>
+    <div class="hidden min-w-0 sm:block">
+      <div class="truncate text-sm font-semibold text-slate-800">{{ displayName }}</div>
+      <div class="text-xs text-slate-500">{{ displayRole }}</div>
+    </div>
+    <span class="material-symbols-outlined text-base text-slate-400">chevron_right</span>
+  </button>
 </template>

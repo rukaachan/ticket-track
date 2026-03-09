@@ -1,9 +1,12 @@
 import type {
   ApiEnvelope,
   PaginationMeta,
+  TicketAttachmentDto,
+  TicketFeedbackDto,
   TicketEventDto,
   TicketDto,
   TicketPriority,
+  TicketReplyDto,
   TicketStatus,
   TicketViewDto,
 } from '@/types/api'
@@ -70,7 +73,31 @@ export async function createTicket(payload: CreateTicketPayload) {
 }
 
 export async function createReply(code: string, payload: CreateReplyPayload) {
-  const response = await api.post(`/tickets/${code}/replies`, payload)
+  const response = await api.post<ApiEnvelope<TicketReplyDto>>(`/tickets/${code}/replies`, payload)
+  return response.data
+}
+
+export async function uploadTicketAttachment(code: string, file: File) {
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const response = await api.post<ApiEnvelope<TicketAttachmentDto>>(
+    `/tickets/${code}/attachments`,
+    formData,
+    {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    },
+  )
+
+  return response.data
+}
+
+export async function downloadTicketAttachment(code: string, attachmentId: number) {
+  const response = await api.get<Blob>(`/tickets/${code}/attachments/${attachmentId}`, {
+    responseType: 'blob',
+  })
   return response.data
 }
 
@@ -98,6 +125,6 @@ export async function assignTicket(code: string, payload: AssignTicketPayload) {
 }
 
 export async function submitTicketFeedback(code: string, payload: TicketFeedbackPayload) {
-  const response = await api.post(`/tickets/${code}/feedback`, payload)
+  const response = await api.post<ApiEnvelope<TicketFeedbackDto>>(`/tickets/${code}/feedback`, payload)
   return response.data
 }

@@ -1,81 +1,38 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import UserTopNav from '@/layouts/UserTopNav.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import PriorityBadge from '@/components/PriorityBadge.vue'
 import SlaBadge from '@/components/SlaBadge.vue'
-import { createReply, fetchTicket, submitTicketFeedback } from '@/api/tickets'
-import type { TicketDto } from '@/types/api'
+import { useUserTicketDetailActions } from '@/composables/useUserTicketDetailActions'
 import { formatDate, ticketEventLabel } from '@/utils'
+import { allowedAttachmentAccept } from '@/constants/attachments'
 
 const route = useRoute()
 
-const loading = ref(false)
-const sending = ref(false)
-const sendingFeedback = ref(false)
-const error = ref('')
-const reply = ref('')
-const rating = ref<number>(5)
-const feedbackComment = ref('')
-const ticket = ref<TicketDto | null>(null)
-
 const code = computed(() => String(route.params.code ?? ''))
-const isDone = computed(() => ticket.value?.status === 'resolved')
-const hasFeedback = computed(() => Boolean(ticket.value?.feedback))
-
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    const response = await fetchTicket(code.value)
-    ticket.value = response.data
-  } catch (e: any) {
-    error.value = e?.response?.data?.message ?? 'Gagal memuat tiket'
-  } finally {
-    loading.value = false
-  }
-}
-
-async function submitReply() {
-  if (isDone.value) {
-    return
-  }
-
-  if (!reply.value.trim()) {
-    return
-  }
-
-  sending.value = true
-  try {
-    await createReply(code.value, { content: reply.value })
-    reply.value = ''
-    await load()
-  } catch (e: any) {
-    error.value = e?.response?.data?.message ?? 'Gagal mengirim balasan'
-  } finally {
-    sending.value = false
-  }
-}
-
-async function submitFeedback() {
-  if (!ticket.value || !isDone.value || hasFeedback.value) {
-    return
-  }
-
-  sendingFeedback.value = true
-  try {
-    await submitTicketFeedback(code.value, {
-      rating: rating.value,
-      comment: feedbackComment.value || undefined,
-    })
-    await load()
-  } catch (e: any) {
-    error.value = e?.response?.data?.message ?? 'Gagal mengirim feedback'
-  } finally {
-    sendingFeedback.value = false
-  }
-}
+const {
+  loading,
+  sending,
+  sendingFeedback,
+  error,
+  reply,
+  attachmentInput,
+  attachmentBusy,
+  rating,
+  feedbackComment,
+  ticket,
+  isDone,
+  hasFeedback,
+  attachments,
+  load,
+  submitReply,
+  submitFeedback,
+  openAttachmentPicker,
+  uploadAttachment,
+  downloadAttachmentFile,
+} = useUserTicketDetailActions(code)
 
 onMounted(() => {
   void load()
@@ -117,7 +74,7 @@ onMounted(() => {
         <article class="rounded-2xl border border-gray-200 bg-white p-6">
           <h2 class="mb-4 text-lg font-semibold">Balasan</h2>
 
-          <div class="space-y-4">
+          <div class="max-h-[460px] space-y-4 overflow-y-auto pr-2">
             <div
               v-for="item in ticket.ticket_replies"
               :key="item.id"
@@ -131,25 +88,56 @@ onMounted(() => {
             </div>
           </div>
 
-          <form class="mt-6 space-y-3" @submit.prevent="submitReply">
+          <form class="mt-6 space-y-4" @submit.prevent="submitReply">
+            <input
+              ref="attachmentInput"
+              class="hidden"
+              type="file"
+              :accept="allowedAttachmentAccept"
+              @change="uploadAttachment"
+            />
             <textarea
               v-model="reply"
               class="min-h-28 w-full rounded-xl border border-gray-300 px-4 py-3"
               placeholder="Tambahkan balasan..."
             ></textarea>
-            <button
-              class="rounded-xl px-4 py-2.5 text-sm font-medium text-white"
-              :class="isDone ? 'bg-green-600' : 'bg-primary'"
-              :disabled="sending || isDone"
-              type="submit"
-            >
-              {{ isDone ? 'Tiket Sudah Selesai' : sending ? 'Mengirim...' : 'Kirim Balasan' }}
-            </button>
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                class="btn btn-secondary"
+                :disabled="attachmentBusy"
+                type="button"
+                @click="openAttachmentPicker"
+              >
+                {{ attachmentBusy ? 'Mengunggah...' : `Unggah Lampiran (${attachments.length})` }}
+              </button>
+              <button
+                class="btn"
+                :class="isDone ? 'btn-success' : 'btn-primary'"
+                :disabled="sending || isDone"
+                type="submit"
+              >
+                {{ isDone ? 'Tiket Sudah Selesai' : sending ? 'Mengirim...' : 'Kirim Balasan' }}
+              </button>
+            </div>
           </form>
+
+          <div class="mt-4 space-y-2">
+            <button
+              v-for="attachment in attachments"
+              :key="attachment.id"
+              class="btn btn-secondary flex w-full justify-between rounded-xl bg-slate-50 px-3 text-left text-sm text-gray-700"
+              type="button"
+              @click="downloadAttachmentFile(attachment)"
+            >
+              <span class="truncate pr-2">{{ attachment.original_name }}</span>
+              <span class="material-symbols-outlined text-base text-gray-500">download</span>
+            </button>
+            <p v-if="attachments.length === 0" class="text-xs text-gray-500">Belum ada lampiran.</p>
+          </div>
         </article>
 
         <article class="rounded-2xl border border-gray-200 bg-white p-6">
-          <h2 class="mb-4 text-lg font-semibold">Linimasa Aktivitas</h2>
+          <h2 class="mb-4 text-lg font-semibold">Riwayat Aktivitas</h2>
           <div class="space-y-3">
             <div
               v-for="item in ticket.events ?? []"
@@ -158,7 +146,7 @@ onMounted(() => {
             >
               <p class="text-sm font-medium">{{ ticketEventLabel(item.type) }}</p>
               <p class="text-xs text-text-sub-light">
-                {{ item.user?.name ?? 'System' }} • {{ formatDate(item.created_at) }}
+                {{ item.user?.name ?? 'Sistem' }} • {{ formatDate(item.created_at) }}
               </p>
             </div>
             <p v-if="(ticket.events?.length ?? 0) === 0" class="text-sm text-text-sub-light">
@@ -168,11 +156,11 @@ onMounted(() => {
         </article>
 
         <article v-if="isDone" class="rounded-2xl border border-gray-200 bg-white p-6">
-          <h2 class="mb-4 text-lg font-semibold">Feedback Penyelesaian</h2>
+          <h2 class="mb-4 text-lg font-semibold">Penilaian Penyelesaian</h2>
 
           <div v-if="hasFeedback" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
             <p class="text-sm font-medium text-emerald-800">
-              Terima kasih! Anda memberi rating {{ ticket?.feedback?.rating }}/5.
+              Terima kasih! Anda memberi nilai {{ ticket?.feedback?.rating }}/5.
             </p>
             <p v-if="ticket?.feedback?.comment" class="mt-1 text-sm text-emerald-700">
               {{ ticket.feedback.comment }}
@@ -180,7 +168,7 @@ onMounted(() => {
           </div>
 
           <form v-else class="space-y-3" @submit.prevent="submitFeedback">
-            <label class="block text-sm font-medium">Rating</label>
+            <label class="block text-sm font-medium">Nilai</label>
             <select
               v-model.number="rating"
               class="w-full rounded-xl border border-gray-300 px-4 py-3"
@@ -197,11 +185,11 @@ onMounted(() => {
               placeholder="Komentar (opsional)..."
             ></textarea>
             <button
-              class="rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white"
+              class="btn btn-primary"
               :disabled="sendingFeedback"
               type="submit"
             >
-              {{ sendingFeedback ? 'Mengirim...' : 'Kirim Feedback' }}
+              {{ sendingFeedback ? 'Mengirim...' : 'Kirim Penilaian' }}
             </button>
           </form>
         </article>

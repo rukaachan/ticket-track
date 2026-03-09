@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import AuthSplitLayout from '@/components/auth/AuthSplitLayout.vue'
 import { useAuthStore } from '@/stores/auth'
+import { extractApiErrorMessage, extractApiFieldErrors } from '@/security/apiError'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -12,71 +14,83 @@ const form = reactive({
   password: '',
 })
 const error = ref('')
+const fieldErrors = ref<Record<string, string>>({})
 
 async function submit() {
   error.value = ''
+  fieldErrors.value = {}
   try {
     await auth.register(form.name, form.email, form.password)
     const to = auth.user?.role === 'admin' ? '/admin/dashboard' : '/user/tickets'
     await router.push(to)
-  } catch (e: any) {
-    error.value = e?.response?.data?.message ?? 'Registrasi gagal'
+  } catch (caughtError: unknown) {
+    error.value = extractApiErrorMessage(caughtError)
+    fieldErrors.value = extractApiFieldErrors(caughtError)
   }
 }
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#f9fafb] flex items-center justify-center px-4">
-    <main class="w-full max-w-[440px] rounded-2xl border border-gray-100 bg-white p-10 shadow-card">
-      <div class="mb-8 text-center">
-        <h1 class="text-2xl font-bold text-primary">TicketTrack</h1>
-        <p class="mt-2 text-sm text-text-sub-light">Create your account</p>
+  <AuthSplitLayout
+    eyebrow="Daftar"
+    title="Buat akun baru"
+    subtitle="Daftarkan akun untuk mulai menggunakan TicketTrack."
+  >
+    <form class="auth-form" @submit.prevent="submit">
+      <div class="auth-field">
+        <label class="auth-label" for="register-name">Nama Lengkap</label>
+        <input
+          id="register-name"
+          v-model="form.name"
+          class="auth-input"
+          type="text"
+          autocomplete="name"
+          placeholder="Nama lengkap Anda"
+          required
+        />
+        <p v-if="fieldErrors.name" class="text-xs text-red-600">{{ fieldErrors.name }}</p>
       </div>
 
-      <form class="space-y-5" @submit.prevent="submit">
-        <div>
-          <label class="mb-1.5 block text-sm font-medium">Full Name</label>
-          <input
-            v-model="form.name"
-            class="w-full rounded-xl border border-gray-300 px-4 py-3"
-            type="text"
-            required
-          />
-        </div>
-        <div>
-          <label class="mb-1.5 block text-sm font-medium">Email</label>
-          <input
-            v-model="form.email"
-            class="w-full rounded-xl border border-gray-300 px-4 py-3"
-            type="email"
-            required
-          />
-        </div>
-        <div>
-          <label class="mb-1.5 block text-sm font-medium">Password</label>
-          <input
-            v-model="form.password"
-            class="w-full rounded-xl border border-gray-300 px-4 py-3"
-            type="password"
-            required
-          />
-        </div>
+      <div class="auth-field">
+        <label class="auth-label" for="register-email">Email</label>
+        <input
+          id="register-email"
+          v-model="form.email"
+          class="auth-input"
+          type="email"
+          autocomplete="email"
+          placeholder="nama@perusahaan.com"
+          required
+        />
+        <p v-if="fieldErrors.email" class="text-xs text-red-600">{{ fieldErrors.email }}</p>
+      </div>
 
-        <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+      <div class="auth-field">
+        <label class="auth-label" for="register-password">Kata Sandi</label>
+        <input
+          id="register-password"
+          v-model="form.password"
+          class="auth-input"
+          type="password"
+          autocomplete="new-password"
+          placeholder="Minimal sesuai kebijakan sistem"
+          required
+        />
+        <p v-if="fieldErrors.password" class="text-xs text-red-600">
+          {{ fieldErrors.password }}
+        </p>
+      </div>
 
-        <button
-          class="w-full rounded-xl bg-primary px-4 py-3 text-sm font-medium text-white hover:bg-primary-hover"
-          :disabled="auth.loading"
-          type="submit"
-        >
-          {{ auth.loading ? 'Loading...' : 'Daftar' }}
-        </button>
-      </form>
+      <p v-if="error" class="auth-feedback auth-feedback--error">{{ error }}</p>
 
-      <p class="mt-6 text-center text-sm text-text-sub-light">
-        Sudah punya akun?
-        <RouterLink class="font-semibold text-primary" to="/login">Masuk</RouterLink>
-      </p>
-    </main>
-  </div>
+      <button class="auth-submit" :disabled="auth.loading" type="submit">
+        {{ auth.loading ? 'Memuat...' : 'Daftar' }}
+      </button>
+    </form>
+
+    <template #footer>
+      Sudah punya akun?
+      <RouterLink class="auth-inline-link" to="/login">Masuk</RouterLink>
+    </template>
+  </AuthSplitLayout>
 </template>

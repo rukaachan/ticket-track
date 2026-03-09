@@ -17,6 +17,11 @@ interface AuthPayload {
   token: string
 }
 
+interface EmptyPayload {
+  message: string
+  data: null
+}
+
 export async function login(payload: LoginPayload) {
   const response = await api.post<ApiEnvelope<AuthPayload>>('/login', payload)
   return response.data
@@ -34,5 +39,20 @@ export async function me() {
 
 export async function logout() {
   const response = await api.post<ApiEnvelope<null>>('/logout')
+  return response.data
+}
+
+export async function forgotPassword(email: string) {
+  const response = await api.post<EmptyPayload>('/forgot-password', { email })
+  return response.data
+}
+
+export async function resetPassword(payload: {
+  email: string
+  token: string
+  password: string
+  password_confirmation: string
+}) {
+  const response = await api.post<EmptyPayload>('/reset-password', payload)
   return response.data
 }

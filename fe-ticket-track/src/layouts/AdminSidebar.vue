@@ -14,7 +14,7 @@ async function onLogout() {
 
 <template>
   <aside
-    class="hidden h-screen w-72 flex-col border-r border-border-light bg-surface-light md:flex"
+    class="hidden h-screen w-72 shrink-0 flex-col border-r border-border-light bg-surface-light md:flex"
   >
     <div class="h-20 flex items-center px-8">
       <AppLogo icon="dataset" />
@@ -49,7 +49,7 @@ async function onLogout() {
 
     <div class="border-t border-border-light p-6">
       <button
-        class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-gray-600 transition-colors hover:bg-red-50 hover:text-red-600"
+        class="btn btn-destructive w-full justify-start rounded-xl px-4 py-3"
         type="button"
         @click="onLogout"
       >

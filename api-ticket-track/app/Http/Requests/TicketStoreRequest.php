@@ -2,9 +2,7 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Foundation\Http\FormRequest;
-
-class TicketStoreRequest extends FormRequest
+class TicketStoreRequest extends ApiFormRequest
 {
     public function authorize(): bool
     {

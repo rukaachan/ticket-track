@@ -4,7 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class RegisterStoreRequest extends FormRequest
+class RegisterStoreRequest extends ApiFormRequest
 {
     public function authorize(): bool
     {

@@ -14,6 +14,10 @@ class TicketResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $attachmentsCount = isset($this->attachments_count)
+            ? (int) $this->attachments_count
+            : ($this->relationLoaded('attachments') ? $this->attachments->count() : 0);
+
         return [
             'id' => $this->id,
             'user' => new UserResource($this->user),
@@ -34,6 +38,10 @@ class TicketResource extends JsonResource
             'sla_remaining_hours' => $this->slaRemainingHours(),
             'sla_health' => $this->slaHealth(),
             'ticket_replies_count' => (int) ($this->ticket_replies_count ?? 0),
+            'attachments_count' => $attachmentsCount,
+            'attachments' => TicketAttachmentResource::collection(
+                $this->whenLoaded('attachments'),
+            ),
             'ticket_replies' => TicketReplyResource::collection(
                 $this->whenLoaded('ticketReplies'),
             ),

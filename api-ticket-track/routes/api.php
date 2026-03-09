@@ -11,6 +11,8 @@ Route::post('/login', [AuthController::class, 'login'])->middleware(
     'throttle:5,1',
 );
 Route::post('/register', [AuthController::class, 'register']);
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -39,6 +41,8 @@ Route::middleware('auth:sanctum')->group(function () {
         TicketController::class,
         'storeReply',
     ]);
+    Route::post('/tickets/{ticket}/attachments', [TicketController::class, 'uploadAttachment']);
+    Route::get('/tickets/{ticket}/attachments/{attachment}', [TicketController::class, 'downloadAttachment']);
     Route::post('/tickets/{ticket}/assign', [TicketController::class, 'assign']);
     Route::post('/tickets/{ticket}/feedback', [TicketController::class, 'submitFeedback']);
     Route::get('/tickets/{ticket}', [TicketController::class, 'show']);

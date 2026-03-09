@@ -6,26 +6,36 @@ import NotificationBell from '@/components/NotificationBell.vue'
 import SlaBadge from '@/components/SlaBadge.vue'
 import { fetchAgents } from '@/api/users'
 import { useAuthStore } from '@/stores/auth'
-import { assignTicket, createReply, fetchTicket } from '@/api/tickets'
-import type { TicketDto, TicketStatus, UserDto } from '@/types/api'
+import { assignTicket, createReply, downloadTicketAttachment, fetchTicket, uploadTicketAttachment } from '@/api/tickets'
+import { extractApiErrorMessage } from '@/security/apiError'
+import type { TicketAttachmentDto, TicketDto, TicketStatus, UserDto } from '@/types/api'
 import { formatDate, priorityLabel, statusLabel, ticketEventLabel } from '@/utils'
+import {
+  allowedAttachmentAccept,
+  allowedAttachmentExtensions,
+  maxAttachmentBytes,
+} from '@/constants/attachments'
+import { useAdminTicketDetailMeta } from './useAdminTicketDetailMeta'
+import { useReplyComposer } from './useReplyComposer'
 
 const route = useRoute()
 const auth = useAuthStore()
 const loading = ref(false)
 const sending = ref(false)
 const error = ref('')
-const composerNotice = ref('')
 const ticket = ref<TicketDto | null>(null)
 const agents = ref<UserDto[]>([])
 const selectedAssigneeId = ref<number | null>(null)
 const message = ref('')
 const nextStatus = ref<TicketStatus | ''>('')
 const replyTextarea = ref<HTMLTextAreaElement | null>(null)
+const attachmentInput = ref<HTMLInputElement | null>(null)
 const assigning = ref(false)
+const attachmentBusy = ref(false)
 
 const code = computed(() => String(route.params.code ?? ''))
 const replies = computed(() => ticket.value?.ticket_replies ?? [])
+const attachments = computed(() => ticket.value?.attachments ?? [])
 const events = computed(() => ticket.value?.events ?? [])
 const adminName = computed(() => auth.user?.name ?? 'Admin')
 const adminInitials = computed(() => {
@@ -40,122 +50,8 @@ const adminInitials = computed(() => {
     .join('')
 })
 
-const statusTextClass = computed(() => {
-  switch (ticket.value?.status) {
-    case 'resolved':
-      return 'text-green-700'
-    case 'onprogress':
-      return 'text-yellow-700'
-    case 'rejected':
-      return 'text-red-700'
-    case 'open':
-      return 'text-blue-700'
-    default:
-      return 'text-gray-700'
-  }
-})
-
-const priorityTextClass = computed(() => {
-  switch (ticket.value?.priority) {
-    case 'high':
-      return 'text-red-700'
-    case 'medium':
-      return 'text-yellow-700'
-    case 'low':
-      return 'text-green-700'
-    default:
-      return 'text-gray-700'
-  }
-})
-
-const categoryLabel = computed(() => {
-  const rawKategori = (ticket.value as (TicketDto & { category?: string }) | null)?.category
-  if (rawKategori && rawKategori.trim()) {
-    return rawKategori
-  }
-
-  const title = ticket.value?.title?.toLowerCase() ?? ''
-  const description = ticket.value?.description?.toLowerCase() ?? ''
-  const combined = `${title} ${description}`
-  if (
-    combined.includes('wifi') ||
-    combined.includes('network') ||
-    combined.includes('internet') ||
-    combined.includes('kabel')
-  ) {
-    return 'Jaringan'
-  }
-  return 'Umum'
-})
-
-const attachmentsCount = computed(() => {
-  const value = (ticket.value as (TicketDto & { attachments_count?: number }) | null)
-    ?.attachments_count
-  return Number.isFinite(value) ? Number(value) : 0
-})
-
-const latestReplyAt = computed(() => {
-  const lastReply = replies.value[replies.value.length - 1]
-  return lastReply?.created_at ?? null
-})
-
-function clearComposerNotice() {
-  composerNotice.value = ''
-}
-
-function applyInlineFormat(prefix: string, suffix = prefix) {
-  const textarea = replyTextarea.value
-  if (!textarea) {
-    message.value = `${message.value}${prefix}${suffix}`
-    return
-  }
-
-  const start = textarea.selectionStart ?? 0
-  const end = textarea.selectionEnd ?? 0
-  const selected = message.value.slice(start, end)
-  const inserted = `${prefix}${selected}${suffix}`
-  message.value = `${message.value.slice(0, start)}${inserted}${message.value.slice(end)}`
-
-  requestAnimationFrame(() => {
-    textarea.focus()
-    const cursorStart = start + prefix.length
-    const cursorEnd = cursorStart + selected.length
-    textarea.setSelectionRange(cursorStart, cursorEnd)
-  })
-}
-
-function applyListFormat() {
-  const textarea = replyTextarea.value
-  const start = textarea?.selectionStart ?? 0
-  const end = textarea?.selectionEnd ?? 0
-  const selected = message.value.slice(start, end).trim()
-  const listBody = selected || 'Item daftar'
-  const normalized = listBody
-    .split('\n')
-    .map((line) => `- ${line.replace(/^- /, '')}`)
-    .join('\n')
-
-  message.value = `${message.value.slice(0, start)}${normalized}${message.value.slice(end)}`
-  requestAnimationFrame(() => {
-    if (!replyTextarea.value) {
-      return
-    }
-    const cursor = start + normalized.length
-    replyTextarea.value.focus()
-    replyTextarea.value.setSelectionRange(cursor, cursor)
-  })
-}
-
-function onAttachFile() {
-  composerNotice.value = 'Unggah lampiran belum tersedia di versi ini.'
-}
-
-async function handleComposerShortcut(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-    event.preventDefault()
-    await sendReply()
-  }
-}
+const { statusTextClass, priorityTextClass, categoryLabel, attachmentsCount, latestReplyAt } =
+  useAdminTicketDetailMeta(ticket, replies)
 
 async function load() {
   loading.value = true
@@ -168,8 +64,8 @@ async function load() {
     ticket.value = ticketResponse.data
     agents.value = agentsResponse.data
     selectedAssigneeId.value = ticketResponse.data.assigned_to?.id ?? null
-  } catch (e: any) {
-    error.value = e?.response?.data?.message ?? 'Gagal memuat detail tiket'
+  } catch (caughtError: unknown) {
+    error.value = extractApiErrorMessage(caughtError)
   } finally {
     loading.value = false
   }
@@ -189,8 +85,8 @@ async function updateAssignment() {
       ...response.data,
       assigned_to: response.data.assigned_to,
     }
-  } catch (e: any) {
-    error.value = e?.response?.data?.message ?? 'Gagal memperbarui assignment'
+  } catch (caughtError: unknown) {
+    error.value = extractApiErrorMessage(caughtError)
   } finally {
     assigning.value = false
   }
@@ -213,12 +109,76 @@ async function sendReply() {
     message.value = ''
     nextStatus.value = ''
     await load()
-  } catch (e: any) {
-    error.value = e?.response?.data?.message ?? 'Gagal mengirim balasan'
+  } catch (caughtError: unknown) {
+    error.value = extractApiErrorMessage(caughtError)
   } finally {
     sending.value = false
   }
 }
+
+function openAttachmentPicker() {
+  attachmentInput.value?.click()
+}
+
+async function uploadAttachment(event: Event) {
+  if (!ticket.value) {
+    return
+  }
+
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) {
+    return
+  }
+
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+  if (!allowedAttachmentExtensions.includes(extension as (typeof allowedAttachmentExtensions)[number])) {
+    error.value = 'Format file tidak didukung'
+    input.value = ''
+    return
+  }
+
+  if (file.size > maxAttachmentBytes) {
+    error.value = 'Ukuran file maksimal 5 MB'
+    input.value = ''
+    return
+  }
+
+  attachmentBusy.value = true
+  error.value = ''
+  try {
+    await uploadTicketAttachment(code.value, file)
+    await load()
+  } catch (caughtError: unknown) {
+    error.value = extractApiErrorMessage(caughtError)
+  } finally {
+    attachmentBusy.value = false
+    input.value = ''
+  }
+}
+
+async function downloadAttachmentFile(attachment: TicketAttachmentDto) {
+  try {
+    const fileBlob = await downloadTicketAttachment(code.value, attachment.id)
+    const fileUrl = URL.createObjectURL(fileBlob)
+    const anchor = document.createElement('a')
+    anchor.href = fileUrl
+    anchor.download = attachment.original_name
+    anchor.click()
+    URL.revokeObjectURL(fileUrl)
+  } catch (caughtError: unknown) {
+    error.value = extractApiErrorMessage(caughtError)
+  }
+}
+
+const {
+  composerNotice,
+  clearComposerNotice,
+  applyInlineFormat,
+  applyListFormat,
+  onAttachFile,
+  handleComposerShortcut,
+} = useReplyComposer(message, replyTextarea, sendReply, openAttachmentPicker)
 
 async function resolveTicket() {
   if (!ticket.value || sending.value || ticket.value.status === 'resolved') {
@@ -237,8 +197,8 @@ async function resolveTicket() {
     message.value = ''
     nextStatus.value = ''
     await load()
-  } catch (e: any) {
-    error.value = e?.response?.data?.message ?? 'Gagal menandai tiket sebagai resolved'
+  } catch (caughtError: unknown) {
+    error.value = extractApiErrorMessage(caughtError)
   } finally {
     sending.value = false
   }
@@ -250,46 +210,44 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex h-screen overflow-hidden bg-[#f3f4f6] text-[#111827]">
+  <div class="admin-shell">
     <AdminSidebar />
 
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
       <header
-        class="z-10 flex h-16 items-center justify-between border-b border-[#e5e7eb] bg-white px-6 sm:px-8"
+        class="z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/80 px-6 backdrop-blur-sm sm:px-10"
       >
         <div class="flex items-center">
-          <h1 class="text-xl font-bold">Tiket #{{ ticket?.code ?? code }}</h1>
+          <h1 class="text-2xl font-bold tracking-tight text-slate-800">Tiket #{{ ticket?.code ?? code }}</h1>
         </div>
         <div class="flex items-center space-x-4">
           <NotificationBell />
-          <div class="flex items-center gap-3 border-l border-[#e5e7eb] pl-4">
+          <div class="flex items-center gap-3 border-l border-slate-200 pl-4">
             <div
               class="flex h-8 w-8 items-center justify-center rounded-full bg-blue-500 text-xs font-bold text-white"
             >
               {{ adminInitials }}
             </div>
             <div class="hidden sm:flex items-center gap-1">
-              <span class="text-sm font-medium">{{ adminName }}</span>
-              <span class="material-symbols-outlined text-base text-[#6b7280]">expand_more</span>
+              <span class="text-sm font-medium text-slate-700">{{ adminName }}</span>
+              <span class="material-symbols-outlined text-base text-slate-400">expand_more</span>
             </div>
           </div>
         </div>
       </header>
 
-      <main class="flex-1 overflow-y-auto bg-gray-50">
-        <div class="mx-auto flex h-full max-w-7xl flex-col gap-6 p-6 sm:p-8 lg:flex-row">
+      <main class="admin-main">
+        <div class="mx-auto flex h-full max-w-7xl flex-col gap-6 lg:flex-row">
           <div class="order-2 flex min-h-0 flex-1 flex-col gap-6 lg:order-1">
-            <div
-              class="flex min-h-[600px] flex-1 flex-col overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-sm"
-            >
+            <div class="admin-surface flex min-h-[600px] flex-1 flex-col overflow-hidden">
               <div
-                class="flex items-center justify-between border-b border-[#e5e7eb] bg-gray-50/70 p-4"
+                class="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 p-4"
               >
-                <h3 class="flex items-center gap-2 font-semibold">
-                  <span class="material-symbols-outlined text-[#6b7280]">forum</span>
+                <h3 class="flex items-center gap-2 font-semibold text-slate-800">
+                  <span class="material-symbols-outlined text-slate-400">forum</span>
                   Diskusi
                 </h3>
-                <div class="text-xs text-[#6b7280]">
+                <div class="text-xs text-slate-500">
                   Aktivitas terakhir:
                   {{ latestReplyAt ? formatDate(latestReplyAt) : '-' }}
                 </div>
@@ -307,12 +265,12 @@ onMounted(() => {
                   <div class="max-w-3xl flex-1">
                     <div class="mb-1 flex items-baseline gap-2">
                       <span class="font-semibold">{{ ticket?.user.name }}</span>
-                      <span class="text-xs text-[#6b7280]"
+                      <span class="text-xs text-slate-500"
                         >Pelapor • {{ formatDate(ticket?.created_at ?? null) }}</span
                       >
                     </div>
                     <div
-                      class="rounded-lg rounded-tl-none bg-gray-100 p-4 text-sm leading-relaxed text-[#111827] shadow-sm"
+                      class="rounded-lg rounded-tl-none bg-slate-100 p-4 text-sm leading-relaxed text-slate-800 shadow-sm"
                     >
                       <p>{{ ticket?.description }}</p>
                     </div>
@@ -321,11 +279,11 @@ onMounted(() => {
 
                 <template v-if="replies.length">
                   <div class="my-4 flex items-center justify-center">
-                    <div class="h-px w-full max-w-xs bg-[#e5e7eb]"></div>
-                    <span class="px-3 text-xs font-medium tracking-wider text-[#6b7280] uppercase">
+                    <div class="h-px w-full max-w-xs bg-slate-200"></div>
+                    <span class="px-3 text-xs font-medium tracking-wider text-slate-500 uppercase">
                       Riwayat Balasan
                     </span>
-                    <div class="h-px w-full max-w-xs bg-[#e5e7eb]"></div>
+                    <div class="h-px w-full max-w-xs bg-slate-200"></div>
                   </div>
 
                   <div
@@ -352,7 +310,7 @@ onMounted(() => {
                     >
                       <div class="mb-1 flex items-baseline gap-2">
                         <span class="font-semibold">{{ item.user.name }}</span>
-                        <span class="text-xs text-[#6b7280]">
+                        <span class="text-xs text-slate-500">
                           {{ item.user.role === 'admin' ? 'Staf Dukungan' : 'Pelapor' }} •
                           {{ formatDate(item.created_at) }}
                         </span>
@@ -373,20 +331,21 @@ onMounted(() => {
 
                 <p
                   v-else
-                  class="rounded-lg border border-dashed border-[#e5e7eb] bg-gray-50 p-4 text-sm text-[#6b7280]"
+                  class="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-500"
                 >
                   Belum ada balasan untuk tiket ini.
                 </p>
               </div>
 
-              <form class="border-t border-[#e5e7eb] bg-gray-50 p-4" @submit.prevent="sendReply">
-                <div class="rounded-xl border border-[#e5e7eb] bg-white shadow-sm">
+              <form class="border-t border-slate-200 bg-slate-50 p-4" @submit.prevent="sendReply">
+                <div class="rounded-xl border border-slate-200 bg-white shadow-sm">
                   <div
-                    class="flex items-center justify-between border-b border-[#e5e7eb] bg-gray-50/70 px-3 py-2"
+                    class="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-3 py-2"
                   >
                     <div class="flex items-center gap-1">
                       <button
-                        class="rounded p-1.5 text-[#6b7280] transition-colors hover:bg-gray-200"
+                        class="btn-icon h-9 w-9 rounded-lg border-transparent bg-transparent text-slate-500 shadow-none hover:bg-slate-200"
+                        aria-label="Tebalkan teks"
                         title="Bold"
                         type="button"
                         @click="applyInlineFormat('**')"
@@ -394,7 +353,8 @@ onMounted(() => {
                         <span class="material-symbols-outlined text-lg">format_bold</span>
                       </button>
                       <button
-                        class="rounded p-1.5 text-[#6b7280] transition-colors hover:bg-gray-200"
+                        class="btn-icon h-9 w-9 rounded-lg border-transparent bg-transparent text-slate-500 shadow-none hover:bg-slate-200"
+                        aria-label="Miringkan teks"
                         title="Italic"
                         type="button"
                         @click="applyInlineFormat('*')"
@@ -402,16 +362,18 @@ onMounted(() => {
                         <span class="material-symbols-outlined text-lg">format_italic</span>
                       </button>
                       <button
-                        class="rounded p-1.5 text-[#6b7280] transition-colors hover:bg-gray-200"
+                        class="btn-icon h-9 w-9 rounded-lg border-transparent bg-transparent text-slate-500 shadow-none hover:bg-slate-200"
+                        aria-label="Buat daftar"
                         title="List"
                         type="button"
                         @click="applyListFormat"
                       >
                         <span class="material-symbols-outlined text-lg">format_list_bulleted</span>
                       </button>
-                      <div class="mx-1 h-4 w-px bg-gray-300"></div>
+                      <div class="mx-1 h-4 w-px bg-slate-300"></div>
                       <button
-                        class="rounded p-1.5 text-[#6b7280] transition-colors hover:bg-gray-200"
+                        class="btn-icon h-9 w-9 rounded-lg border-transparent bg-transparent text-slate-500 shadow-none hover:bg-slate-200"
+                        aria-label="Lampirkan file"
                         title="Attach File"
                         type="button"
                         @click="onAttachFile"
@@ -421,12 +383,19 @@ onMounted(() => {
                     </div>
                     <div class="flex items-center gap-2">
                       <select
-                        class="rounded border border-[#e5e7eb] bg-white py-1 pl-2 pr-7 text-xs"
+                        class="rounded border border-slate-200 bg-white py-1 pl-2 pr-7 text-xs"
                       >
                         <option>Balasan Publik</option>
                       </select>
                     </div>
                   </div>
+                  <input
+                    ref="attachmentInput"
+                    class="hidden"
+                    type="file"
+                    :accept="allowedAttachmentAccept"
+                    @change="uploadAttachment"
+                  />
                   <textarea
                     ref="replyTextarea"
                     v-model="message"
@@ -439,16 +408,16 @@ onMounted(() => {
                     {{ composerNotice }}
                   </p>
                   <div class="flex items-center justify-between px-3 py-2">
-                    <div class="flex items-center gap-2 text-xs text-[#6b7280]">
+                    <div class="flex items-center gap-2 text-xs text-slate-500">
                       <span class="material-symbols-outlined text-sm">info</span>
                       <span>Tekan <strong>Ctrl/Cmd+Enter</strong> untuk kirim</span>
                     </div>
                     <div class="flex items-center gap-3">
                       <div class="flex items-center gap-2">
-                        <label class="text-xs font-medium text-[#6b7280]">Ubah Status:</label>
+                        <label class="text-xs font-medium text-slate-500">Ubah Status:</label>
                         <select
                           v-model="nextStatus"
-                          class="rounded-md border border-[#e5e7eb] bg-white py-1.5 pl-2 pr-8 text-xs shadow-sm"
+                          class="rounded-md border border-slate-200 bg-white py-1.5 pl-2 pr-8 text-xs shadow-sm"
                         >
                           <option value="">Pertahankan status saat ini</option>
                           <option value="open">Terbuka</option>
@@ -458,7 +427,7 @@ onMounted(() => {
                         </select>
                       </div>
                       <button
-                        class="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-70"
+                        class="btn btn-primary rounded-lg"
                         :disabled="sending || !message.trim()"
                         type="submit"
                       >
@@ -473,12 +442,9 @@ onMounted(() => {
           </div>
 
           <div class="order-1 w-full flex-shrink-0 space-y-6 lg:order-2 lg:w-80">
-            <div class="rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-sm">
+            <div class="admin-surface p-5">
               <div class="mb-4 flex items-start justify-between">
-                <h2 class="leading-tight font-bold">{{ ticket?.title }}</h2>
-                <button class="text-[#6b7280] transition-colors hover:text-primary" type="button">
-                  <span class="material-symbols-outlined">edit</span>
-                </button>
+                <h2 class="leading-tight font-bold text-slate-800">{{ ticket?.title }}</h2>
               </div>
 
               <div class="space-y-4">
@@ -516,13 +482,13 @@ onMounted(() => {
                     v-if="ticket?.is_escalated"
                     class="mt-2 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-700"
                   >
-                    Ticket sudah diekskalasi
+                    Tiket termasuk kasus mendesak
                   </p>
                 </div>
 
-                <div class="space-y-3 border-t border-[#e5e7eb] pt-4">
+                <div class="space-y-3 border-t border-slate-200 pt-4">
                   <div class="flex items-center justify-between text-sm">
-                    <span class="text-[#6b7280]">Pelapor</span>
+                    <span class="text-slate-500">Pelapor</span>
                     <div class="flex items-center gap-2">
                       <div
                         class="flex h-6 w-6 items-center justify-center rounded-full bg-gray-200 text-xs font-bold text-gray-600"
@@ -533,7 +499,7 @@ onMounted(() => {
                     </div>
                   </div>
                   <div class="flex items-center justify-between text-sm">
-                    <span class="text-[#6b7280]">Penanggung Jawab</span>
+                    <span class="text-slate-500">Penanggung Jawab</span>
                     <div class="flex items-center gap-2">
                       <div
                         class="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700"
@@ -545,20 +511,20 @@ onMounted(() => {
                       }}</span>
                     </div>
                   </div>
-                  <div class="space-y-2 rounded-lg border border-[#e5e7eb] p-3">
-                    <label class="text-xs font-medium text-[#6b7280]">Ubah Penanggung Jawab</label>
+                  <div class="space-y-2 rounded-lg border border-slate-200 p-3">
+                    <label class="text-xs font-medium text-slate-500">Ubah Penanggung Jawab</label>
                     <div class="flex items-center gap-2">
                       <select
                         v-model="selectedAssigneeId"
-                        class="w-full rounded-md border border-[#e5e7eb] bg-white py-1.5 pl-2 pr-8 text-xs shadow-sm"
+                        class="w-full rounded-md border border-slate-200 bg-white py-1.5 pl-2 pr-8 text-xs shadow-sm"
                       >
-                        <option :value="null">Unassigned</option>
+                        <option :value="null">Belum ditugaskan</option>
                         <option v-for="agent in agents" :key="agent.id" :value="agent.id">
                           {{ agent.name }}
                         </option>
                       </select>
                       <button
-                        class="rounded-md border border-primary px-2 py-1.5 text-xs font-medium text-primary"
+                        class="btn btn-secondary btn-sm rounded-md border-primary text-primary hover:bg-blue-50"
                         :disabled="assigning"
                         type="button"
                         @click="updateAssignment"
@@ -568,30 +534,31 @@ onMounted(() => {
                     </div>
                   </div>
                   <div class="flex items-center justify-between text-sm">
-                    <span class="text-[#6b7280]">Dibuat</span>
+                    <span class="text-slate-500">Dibuat</span>
                     <span class="font-medium">{{ formatDate(ticket?.created_at ?? null) }}</span>
                   </div>
                   <div class="flex items-center justify-between text-sm">
-                    <span class="text-[#6b7280]">Kategori</span>
+                    <span class="text-slate-500">Kategori</span>
                     <span class="font-medium">{{ categoryLabel }}</span>
                   </div>
                 </div>
 
                 <div class="flex flex-col gap-2 pt-4">
                   <button
-                    class="flex w-full items-center justify-center gap-2 rounded-lg border border-[#e5e7eb] px-4 py-2 text-sm font-medium transition-colors hover:bg-gray-50"
-                    :disabled="attachmentsCount === 0"
+                    class="btn btn-secondary w-full rounded-lg"
+                    :disabled="attachmentBusy"
                     type="button"
+                    @click="openAttachmentPicker"
                   >
                     <span class="material-symbols-outlined text-lg">description</span>
-                    Lihat Lampiran ({{ attachmentsCount }})
+                    {{ attachmentBusy ? 'Mengunggah...' : `Unggah Lampiran (${attachmentsCount})` }}
                   </button>
                   <button
-                    class="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium shadow-sm transition-colors disabled:cursor-not-allowed"
+                    class="btn w-full rounded-lg"
                     :class="
                       ticket?.status === 'resolved'
-                        ? 'border border-green-200 bg-green-50 text-green-700'
-                        : 'bg-green-600 text-white hover:bg-green-700'
+                        ? 'btn-secondary border-green-200 bg-green-50 text-green-700 hover:border-green-300 hover:bg-green-100'
+                        : 'btn-success'
                     "
                     :disabled="sending || ticket?.status === 'resolved'"
                     type="button"
@@ -601,14 +568,29 @@ onMounted(() => {
                     {{ ticket?.status === 'resolved' ? 'Sudah Selesai' : 'Selesaikan Tiket' }}
                   </button>
                 </div>
+
+                <div class="space-y-2 border-t border-slate-200 pt-4">
+                  <h3 class="text-xs font-semibold tracking-wide text-slate-500 uppercase">Lampiran</h3>
+                  <button
+                    v-for="attachment in attachments"
+                    :key="attachment.id"
+                    class="btn btn-secondary flex w-full justify-between rounded-lg bg-white px-3 text-left text-xs text-slate-700"
+                    type="button"
+                    @click="downloadAttachmentFile(attachment)"
+                  >
+                    <span class="truncate pr-2">{{ attachment.original_name }}</span>
+                    <span class="material-symbols-outlined text-base text-slate-500">download</span>
+                  </button>
+                  <p v-if="attachments.length === 0" class="text-xs text-slate-500">Belum ada lampiran.</p>
+                </div>
               </div>
             </div>
 
-            <div class="rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-sm">
-              <h3 class="mb-4 text-sm font-semibold tracking-wide text-[#111827] uppercase">
-                Linimasa Aktivitas
+            <div class="admin-surface p-5">
+              <h3 class="mb-4 text-sm font-semibold tracking-wide text-slate-800 uppercase">
+                Riwayat Aktivitas
               </h3>
-              <div class="relative space-y-6 border-l border-[#e5e7eb] pl-4">
+              <div class="relative space-y-6 border-l border-slate-200 pl-4">
                 <div v-for="item in events" :key="item.id" class="relative">
                   <div
                     class="absolute top-1 -left-[21px] h-3 w-3 rounded-full border-2 border-white"
@@ -622,12 +604,12 @@ onMounted(() => {
                   ></div>
                   <div class="flex flex-col">
                     <span class="text-sm font-medium">{{ ticketEventLabel(item.type) }}</span>
-                    <span class="mt-0.5 text-xs text-[#6b7280]">
-                      {{ item.user?.name ?? 'System' }} • {{ formatDate(item.created_at) }}
+                    <span class="mt-0.5 text-xs text-slate-500">
+                      {{ item.user?.name ?? 'Sistem' }} • {{ formatDate(item.created_at) }}
                     </span>
                   </div>
                 </div>
-                <p v-if="events.length === 0" class="text-xs text-[#6b7280]">
+                <p v-if="events.length === 0" class="text-xs text-slate-500">
                   Belum ada aktivitas.
                 </p>
               </div>
@@ -644,9 +626,9 @@ onMounted(() => {
       </p>
       <p
         v-if="loading"
-        class="absolute right-6 top-20 rounded-md bg-white px-3 py-2 text-sm text-gray-600 shadow-sm"
+        class="absolute right-6 top-24 rounded-md bg-white/90 px-3 py-2 text-sm text-slate-500 shadow-sm"
       >
-        Loading...
+        Memuat...
       </p>
     </div>
   </div>

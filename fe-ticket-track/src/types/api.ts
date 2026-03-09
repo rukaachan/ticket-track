@@ -15,6 +15,16 @@ export interface TicketReplyDto {
   created_at: string
 }
 
+export interface TicketAttachmentDto {
+  id: number
+  ticket_id: number
+  user?: UserDto
+  original_name: string
+  mime_type: string
+  size: number
+  created_at: string
+}
+
 export type TicketStatus = 'open' | 'onprogress' | 'resolved' | 'rejected'
 export type TicketPriority = 'low' | 'medium' | 'high'
 
@@ -36,6 +46,8 @@ export interface TicketDto {
   sla_remaining_hours: number
   sla_health: 'on_track' | 'warning' | 'breached' | 'resolved'
   ticket_replies_count?: number
+  attachments_count?: number
+  attachments?: TicketAttachmentDto[]
   ticket_replies?: TicketReplyDto[]
   events?: TicketEventDto[]
   feedback?: TicketFeedbackDto | null

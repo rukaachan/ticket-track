@@ -23,6 +23,8 @@ const loadingRecent = ref(false)
 const error = ref('')
 const stats = ref<DashboardStatsDto | null>(null)
 const recentTickets = ref<TicketDto[]>([])
+const showMoreKpi = ref(false)
+const lastUpdatedAt = ref('')
 
 async function load() {
   loading.value = true
@@ -47,12 +49,14 @@ async function load() {
   } else if (!error.value) {
     error.value = extractApiErrorMessage(ticketsResult.reason)
   }
+
+  lastUpdatedAt.value = new Date().toISOString()
   loadingRecent.value = false
   loading.value = false
 }
 
 const chartData = computed(() => ({
-  labels: ['Open', 'In Progress', 'Resolved', 'Rejected'],
+  labels: ['Terbuka', 'Diproses', 'Selesai', 'Ditolak'],
   datasets: [
     {
       data: [
@@ -139,51 +143,34 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex h-screen overflow-hidden bg-[#f8fafc] text-slate-700">
+  <div class="admin-shell">
     <AdminSidebar />
 
-    <div class="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-      <div
-        class="pointer-events-none absolute top-0 left-0 right-0 h-56 bg-gradient-to-b from-blue-50 to-transparent"
-      ></div>
-
-      <header class="z-10 flex h-20 items-center justify-between px-6 sm:px-10">
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight text-slate-800">Ringkasan</h1>
-          <p class="hidden text-sm text-slate-500 sm:block">
-            Selamat datang kembali, berikut aktivitas hari ini.
-          </p>
-        </div>
-
-        <div class="flex items-center gap-4 sm:gap-6">
-          <div class="relative hidden items-center lg:flex">
-            <span class="material-symbols-outlined absolute left-3 text-lg text-slate-400"
-              >search</span
-            >
-            <input
-              class="w-64 rounded-full border border-slate-200 bg-white py-2 pr-4 pl-10 text-sm shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200"
-              placeholder="Cari tiket..."
-              type="text"
-            />
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <main class="min-w-0 flex-1 overflow-y-auto p-5 sm:p-6">
+        <header class="mb-6 flex items-center justify-between">
+          <div>
+            <h1 class="admin-page-title">Ringkasan</h1>
+            <p class="admin-page-subtitle">Selamat datang kembali, berikut aktivitas hari ini.</p>
           </div>
 
-          <NotificationBell />
+          <div class="flex items-center gap-4">
+            <NotificationBell />
 
-          <div class="flex items-center gap-3 border-l border-slate-200 pl-6">
-            <div class="hidden text-right sm:block">
-              <span class="block text-sm font-semibold text-slate-800">{{ adminName }}</span>
-              <span class="block text-xs text-slate-500">Admin</span>
-            </div>
-            <div
-              class="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 text-sm font-bold text-white"
-            >
-              {{ adminInitials }}
+            <div class="flex items-center gap-3 border-l border-slate-200 pl-4">
+              <div class="hidden text-right sm:block">
+                <span class="block text-sm font-semibold text-slate-800">{{ adminName }}</span>
+                <span class="block text-xs text-slate-500">Admin</span>
+              </div>
+              <div
+                class="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 text-sm font-bold text-white"
+              >
+                {{ adminInitials }}
+              </div>
             </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main class="z-0 flex-1 overflow-y-auto p-6 sm:p-10">
         <p
           v-if="error"
           class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
@@ -191,14 +178,24 @@ onMounted(() => {
           {{ error }}
         </p>
         <p v-if="loading" class="mb-4 text-sm text-slate-500">Memuat dashboard...</p>
-
-        <div class="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
-          <article
-            class="rounded-2xl border border-slate-100 bg-white/80 p-5 shadow-soft backdrop-blur-sm"
+        <div class="mb-4 flex items-center justify-between">
+          <p v-if="lastUpdatedAt" class="text-xs text-slate-500">
+            Terakhir diperbarui: {{ formatDate(lastUpdatedAt) }}
+          </p>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            @click="load"
           >
-            <div class="mb-6 flex items-start justify-between">
-              <div class="rounded-xl bg-blue-50 p-3 text-blue-600">
-                <span class="material-symbols-outlined text-2xl">confirmation_number</span>
+            Refresh
+          </button>
+        </div>
+
+        <div class="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <article class="admin-surface p-4">
+            <div class="mb-4 flex items-start justify-between">
+              <div class="rounded-lg bg-blue-50 p-2.5 text-blue-600">
+                <span class="material-symbols-outlined text-xl">confirmation_number</span>
               </div>
               <span
                 class="inline-flex items-center rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-600"
@@ -208,16 +205,14 @@ onMounted(() => {
               </span>
             </div>
             <p class="mb-1 text-sm font-medium text-slate-500">Total Tiket</p>
-            <h3 class="text-3xl font-bold tracking-tight text-slate-800">{{ totalTickets }}</h3>
+            <h3 class="text-2xl font-bold tracking-tight text-slate-800">{{ totalTickets }}</h3>
             <p class="mt-2 text-xs text-slate-500">Total laporan sepanjang waktu</p>
           </article>
 
-          <article
-            class="rounded-2xl border border-slate-100 bg-white/80 p-5 shadow-soft backdrop-blur-sm"
-          >
-            <div class="mb-6 flex items-start justify-between">
-              <div class="rounded-xl bg-orange-50 p-3 text-orange-600">
-                <span class="material-symbols-outlined text-2xl">pending_actions</span>
+          <article class="admin-surface p-4">
+            <div class="mb-4 flex items-start justify-between">
+              <div class="rounded-lg bg-orange-50 p-2.5 text-orange-600">
+                <span class="material-symbols-outlined text-xl">pending_actions</span>
               </div>
               <span
                 class="inline-flex items-center rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-500"
@@ -227,16 +222,14 @@ onMounted(() => {
               </span>
             </div>
             <p class="mb-1 text-sm font-medium text-slate-500">Tiket Aktif</p>
-            <h3 class="text-3xl font-bold tracking-tight text-slate-800">{{ activeTickets }}</h3>
+            <h3 class="text-2xl font-bold tracking-tight text-slate-800">{{ activeTickets }}</h3>
             <p class="mt-2 text-xs text-slate-500">Sedang diproses</p>
           </article>
 
-          <article
-            class="rounded-2xl border border-slate-100 bg-white/80 p-5 shadow-soft backdrop-blur-sm"
-          >
-            <div class="mb-6 flex items-start justify-between">
-              <div class="rounded-xl bg-emerald-50 p-3 text-emerald-600">
-                <span class="material-symbols-outlined text-2xl">check_circle</span>
+          <article class="admin-surface p-4">
+            <div class="mb-4 flex items-start justify-between">
+              <div class="rounded-lg bg-emerald-50 p-2.5 text-emerald-600">
+                <span class="material-symbols-outlined text-xl">check_circle</span>
               </div>
               <span
                 class="inline-flex items-center rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-600"
@@ -246,57 +239,14 @@ onMounted(() => {
               </span>
             </div>
             <p class="mb-1 text-sm font-medium text-slate-500">Selesai</p>
-            <h3 class="text-3xl font-bold tracking-tight text-slate-800">{{ resolvedTickets }}</h3>
+            <h3 class="text-2xl font-bold tracking-tight text-slate-800">{{ resolvedTickets }}</h3>
             <p class="mt-2 text-xs text-slate-500">Berhasil ditutup</p>
           </article>
 
-          <article
-            class="rounded-2xl border border-slate-100 bg-white/80 p-5 shadow-soft backdrop-blur-sm"
-          >
-            <div class="mb-6 flex items-start justify-between">
-              <div class="rounded-xl bg-indigo-50 p-3 text-indigo-600">
-                <span class="material-symbols-outlined text-2xl">timelapse</span>
-              </div>
-              <span
-                class="inline-flex items-center rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-600"
-              >
-                {{ averageResolutionDisplay }}
-                <span class="material-symbols-outlined ml-1 text-sm">trending_down</span>
-              </span>
-            </div>
-            <p class="mb-1 text-sm font-medium text-slate-500">Rata-rata Waktu Selesai</p>
-            <h3 class="text-3xl font-bold tracking-tight text-slate-800">
-              {{ avgResolutionTime }}h
-            </h3>
-            <p class="mt-2 text-xs text-slate-500">Rata-rata tiket selesai</p>
-          </article>
-
-          <article
-            class="rounded-2xl border border-slate-100 bg-white/80 p-5 shadow-soft backdrop-blur-sm"
-          >
-            <div class="mb-6 flex items-start justify-between">
-              <div class="rounded-xl bg-purple-50 p-3 text-purple-600">
-                <span class="material-symbols-outlined text-2xl">quickreply</span>
-              </div>
-              <span
-                class="inline-flex items-center rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-600"
-              >
-                {{ averageFirstResponseDisplay }}
-              </span>
-            </div>
-            <p class="mb-1 text-sm font-medium text-slate-500">Rata-rata First Response</p>
-            <h3 class="text-3xl font-bold tracking-tight text-slate-800">
-              {{ avgFirstResponseTime }}h
-            </h3>
-            <p class="mt-2 text-xs text-slate-500">Kecepatan respon awal</p>
-          </article>
-
-          <article
-            class="rounded-2xl border border-slate-100 bg-white/80 p-5 shadow-soft backdrop-blur-sm"
-          >
-            <div class="mb-6 flex items-start justify-between">
-              <div class="rounded-xl bg-red-50 p-3 text-red-600">
-                <span class="material-symbols-outlined text-2xl">warning</span>
+          <article class="admin-surface p-4">
+            <div class="mb-4 flex items-start justify-between">
+              <div class="rounded-lg bg-red-50 p-2.5 text-red-600">
+                <span class="material-symbols-outlined text-xl">warning</span>
               </div>
               <span
                 class="inline-flex items-center rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-600"
@@ -304,34 +254,80 @@ onMounted(() => {
                 {{ overdueTickets }}
               </span>
             </div>
-            <p class="mb-1 text-sm font-medium text-slate-500">Tiket Melewati SLA</p>
-            <h3 class="text-3xl font-bold tracking-tight text-slate-800">{{ overdueTickets }}</h3>
+            <p class="mb-1 text-sm font-medium text-slate-500">Tiket Lewat Batas Waktu</p>
+            <h3 class="text-2xl font-bold tracking-tight text-slate-800">{{ overdueTickets }}</h3>
             <p class="mt-2 text-xs text-slate-500">Perlu tindakan segera</p>
           </article>
 
-          <article
-            class="rounded-2xl border border-slate-100 bg-white/80 p-5 shadow-soft backdrop-blur-sm"
-          >
-            <div class="mb-6 flex items-start justify-between">
-              <div class="rounded-xl bg-cyan-50 p-3 text-cyan-600">
-                <span class="material-symbols-outlined text-2xl">star</span>
-              </div>
-              <span
-                class="inline-flex items-center rounded-full bg-cyan-50 px-2.5 py-1 text-xs font-semibold text-cyan-700"
-              >
-                {{ csatTotal }} ulasan
-              </span>
-            </div>
-            <p class="mb-1 text-sm font-medium text-slate-500">CSAT</p>
-            <h3 class="text-3xl font-bold tracking-tight text-slate-800">{{ csatAvg }}/5</h3>
-            <p class="mt-2 text-xs text-slate-500">Kepuasan pengguna</p>
-          </article>
         </div>
 
-        <div class="grid grid-cols-1 gap-8 lg:grid-cols-3">
-          <section
-            class="rounded-2xl border border-slate-100 bg-white/80 shadow-soft backdrop-blur-sm lg:col-span-2"
+        <div class="mb-8">
+          <button
+            class="btn btn-secondary"
+            type="button"
+            @click="showMoreKpi = !showMoreKpi"
           >
+            {{ showMoreKpi ? 'Sembunyikan Detail Statistik' : 'Tampilkan Detail Statistik' }}
+          </button>
+
+          <div v-if="showMoreKpi" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <article class="admin-surface p-4">
+              <div class="mb-4 flex items-start justify-between">
+                <div class="rounded-lg bg-indigo-50 p-2.5 text-indigo-600">
+                  <span class="material-symbols-outlined text-xl">timelapse</span>
+                </div>
+                <span
+                  class="inline-flex items-center rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-600"
+                >
+                  {{ averageResolutionDisplay }}
+                  <span class="material-symbols-outlined ml-1 text-sm">trending_down</span>
+                </span>
+              </div>
+              <p class="mb-1 text-sm font-medium text-slate-500">Rata-rata Waktu Selesai</p>
+              <h3 class="text-2xl font-bold tracking-tight text-slate-800">
+                {{ avgResolutionTime }} jam
+              </h3>
+              <p class="mt-2 text-xs text-slate-500">Rata-rata tiket selesai</p>
+            </article>
+
+            <article class="admin-surface p-4">
+              <div class="mb-4 flex items-start justify-between">
+                <div class="rounded-lg bg-purple-50 p-2.5 text-purple-600">
+                  <span class="material-symbols-outlined text-xl">quickreply</span>
+                </div>
+                <span
+                  class="inline-flex items-center rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-600"
+                >
+                  {{ averageFirstResponseDisplay }}
+                </span>
+              </div>
+              <p class="mb-1 text-sm font-medium text-slate-500">Rata-rata Respons Awal</p>
+              <h3 class="text-2xl font-bold tracking-tight text-slate-800">
+                {{ avgFirstResponseTime }} jam
+              </h3>
+              <p class="mt-2 text-xs text-slate-500">Kecepatan respon awal</p>
+            </article>
+
+            <article class="admin-surface p-4">
+              <div class="mb-4 flex items-start justify-between">
+                <div class="rounded-lg bg-cyan-50 p-2.5 text-cyan-600">
+                  <span class="material-symbols-outlined text-xl">star</span>
+                </div>
+                <span
+                  class="inline-flex items-center rounded-full bg-cyan-50 px-2.5 py-1 text-xs font-semibold text-cyan-700"
+                >
+                  {{ csatTotal }} ulasan
+                </span>
+              </div>
+              <p class="mb-1 text-sm font-medium text-slate-500">Nilai Kepuasan</p>
+              <h3 class="text-2xl font-bold tracking-tight text-slate-800">{{ csatAvg }}/5</h3>
+              <p class="mt-2 text-xs text-slate-500">Kepuasan pengguna</p>
+            </article>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <section class="admin-surface lg:col-span-2">
             <div class="flex items-center justify-between border-b border-slate-200 px-6 py-5">
               <div>
                 <h2 class="text-lg font-bold text-slate-800">Aktivitas Terbaru</h2>
@@ -395,14 +391,16 @@ onMounted(() => {
               </article>
 
               <p v-if="!loading && recentTickets.length === 0" class="p-6 text-sm text-slate-500">
-                Belum ada aktivitas.
+                Belum ada aktivitas. Buka
+                <RouterLink class="font-medium text-primary hover:underline" to="/admin/tickets"
+                  >manajemen tiket</RouterLink
+                >
+                untuk mulai memantau tiket.
               </p>
             </div>
           </section>
 
-          <section
-            class="flex h-full flex-col rounded-2xl border border-slate-100 bg-white/80 shadow-soft backdrop-blur-sm"
-          >
+          <section class="admin-surface flex h-full flex-col">
             <div class="border-b border-slate-200 px-6 py-5">
               <h2 class="text-lg font-bold text-slate-800">Distribusi Status</h2>
               <p class="mt-1 text-xs text-slate-500">Ringkasan berdasarkan status saat ini</p>

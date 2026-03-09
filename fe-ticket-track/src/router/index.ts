@@ -16,6 +16,16 @@ const router = createRouter({
       meta: { guestOnly: true },
     },
     {
+      path: '/forgot-password',
+      component: () => import('@/views/auth/ForgotPasswordView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
+      path: '/reset-password',
+      component: () => import('@/views/auth/ResetPasswordView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
       path: '/user/tickets',
       component: () => import('@/views/user/UserTicketListView.vue'),
       meta: { requiresAuth: true, role: 'user' },
@@ -28,6 +38,11 @@ const router = createRouter({
     {
       path: '/user/notifications',
       component: () => import('@/views/user/UserNotificationsView.vue'),
+      meta: { requiresAuth: true, role: 'user' },
+    },
+    {
+      path: '/user/profile',
+      component: () => import('@/views/user/UserProfileView.vue'),
       meta: { requiresAuth: true, role: 'user' },
     },
     {
@@ -54,6 +69,10 @@ const router = createRouter({
       path: '/admin/tickets/:code',
       component: () => import('@/views/admin/AdminTicketDetailView.vue'),
       meta: { requiresAuth: true, role: 'admin' },
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      component: () => import('@/views/NotFoundView.vue'),
     },
   ],
 })

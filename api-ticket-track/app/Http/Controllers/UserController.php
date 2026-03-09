@@ -21,7 +21,7 @@ class UserController extends Controller
             ->get();
 
         return response()->json([
-            'message' => 'Agents fetched successfully',
+            'message' => 'Daftar agen berhasil dimuat',
             'data' => UserResource::collection($agents),
         ]);
     }

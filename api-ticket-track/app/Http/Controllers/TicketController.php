@@ -2,43 +2,44 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\TicketAssignRequest;
+use App\Http\Requests\TicketAttachmentUploadRequest;
+use App\Http\Requests\TicketFeedbackStoreRequest;
 use App\Http\Requests\TicketReplyStoreRequest;
 use App\Http\Requests\TicketStoreRequest;
+use App\Http\Requests\TicketViewStoreRequest;
 use App\Http\Resources\TicketEventResource;
 use App\Http\Resources\TicketReplyResource;
 use App\Http\Resources\TicketResource;
 use App\Http\Resources\TicketViewResource;
 use App\Models\Ticket;
-use App\Models\TicketFeedback;
-use App\Models\TicketReply;
+use App\Models\TicketAttachment;
 use App\Models\TicketView;
-use App\Models\User;
-use App\Models\UserNotification;
 use App\Services\TicketEscalationService;
+use App\Services\TicketIndexService;
+use App\Services\TicketWorkflowService;
+use App\Support\ApiErrorResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class TicketController extends Controller
 {
-    private const INDEX_SORT_COLUMNS = ['created_at', 'updated_at', 'priority', 'status'];
-
-    public function __construct(private TicketEscalationService $ticketEscalationService) {}
+    public function __construct(
+        private TicketEscalationService $ticketEscalationService,
+        private TicketIndexService $ticketIndexService,
+        private TicketWorkflowService $ticketWorkflowService,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Ticket::class);
 
-        $query = $this->buildIndexQuery($request);
-
-        $perPage = max(1, min(100, $request->integer('per_page', 10)));
-        $tickets = $query->paginate($perPage)->withQueryString();
-        $ticketItems = $tickets->getCollection();
-        $ticketItems->each(fn (Ticket $ticket) => $this->ticketEscalationService->escalateIfNeeded($ticket));
+        $tickets = $this->ticketIndexService->paginate($request);
 
         return response()->json([
-            'message' => 'Tickets fetched successfully',
-            'data' => TicketResource::collection($ticketItems->all()),
+            'message' => 'Daftar tiket berhasil dimuat',
+            'data' => TicketResource::collection($tickets->getCollection()),
             'meta' => [
                 'current_page' => $tickets->currentPage(),
                 'last_page' => $tickets->lastPage(),
@@ -57,31 +58,23 @@ class TicketController extends Controller
             'user',
             'assignedTo',
             'feedback.user',
+            'attachments.user',
             'ticketReplies.user',
             'ticketEvents' => fn ($query) => $query->with('user')->orderBy('created_at', 'desc')->orderBy('id', 'desc'),
         ]);
 
         return response()->json([
-            'message' => 'Ticket fetched successfully',
+            'message' => 'Detail tiket berhasil dimuat',
             'data' => new TicketResource($ticket),
         ]);
     }
 
     public function store(TicketStoreRequest $request): JsonResponse
     {
-        $ticket = DB::transaction(fn () => $this->createTicketFromRequest($request));
-
-        $ticket->load(['user', 'ticketReplies.user']);
-
-        $this->notifyAdmins(
-            'ticket_created',
-            'Tiket baru dibuat',
-            "Ticket {$ticket->code} dibuat oleh {$ticket->user->name}.",
-            ['ticket_code' => $ticket->code],
-        );
+        $ticket = $this->ticketWorkflowService->createTicket($request);
 
         return response()->json([
-            'message' => 'Ticket created successfully',
+            'message' => 'Tiket berhasil dibuat',
             'data' => new TicketResource($ticket),
         ], 201);
     }
@@ -90,28 +83,60 @@ class TicketController extends Controller
     {
         $this->authorize('reply', $ticket);
 
-        $data = $request->validated();
+        /** @var \App\Models\User $actor */
+        $actor = $request->user();
 
-        $ticketReply = DB::transaction(function () use ($data, $request, $ticket) {
-            $reply = new TicketReply;
-            $reply->ticket_id = $ticket->id;
-            $reply->user_id = $request->user()->id;
-            $reply->content = $data['content'];
-            $reply->save();
-
-            $this->applyReplyStatusChange($ticket, $data['status'] ?? null);
-
-            $this->ticketEscalationService->escalateIfNeeded($ticket);
-
-            $this->dispatchReplyNotifications($ticket, $request->user()->id, $data['status'] ?? null);
-
-            return $reply;
-        });
+        $ticketReply = $this->ticketWorkflowService->addReply(
+            $ticket,
+            $actor,
+            $request->validated(),
+        );
 
         return response()->json([
-            'message' => 'Reply created successfully',
-            'data' => new TicketReplyResource($ticketReply->load('user')),
+            'message' => 'Balasan berhasil dikirim',
+            'data' => new TicketReplyResource($ticketReply),
         ], 201);
+    }
+
+    public function uploadAttachment(TicketAttachmentUploadRequest $request, Ticket $ticket): JsonResponse
+    {
+        $this->authorize('reply', $ticket);
+
+        /** @var \App\Models\User $actor */
+        $actor = $request->user();
+
+        $attachment = $this->ticketWorkflowService->uploadAttachment(
+            $ticket,
+            $actor,
+            $request->file('file'),
+        );
+
+        return response()->json([
+            'message' => 'Lampiran berhasil diunggah',
+            'data' => [
+                'id' => $attachment->id,
+                'ticket_id' => $attachment->ticket_id,
+                'original_name' => $attachment->original_name,
+                'mime_type' => $attachment->mime_type,
+                'size' => $attachment->size,
+                'created_at' => $attachment->created_at,
+            ],
+        ], 201);
+    }
+
+    public function downloadAttachment(Request $request, Ticket $ticket, TicketAttachment $attachment)
+    {
+        $this->authorize('view', $ticket);
+
+        if ($attachment->ticket_id !== $ticket->id) {
+            abort(404);
+        }
+
+        if (! Storage::disk('local')->exists($attachment->path)) {
+            abort(404);
+        }
+
+        return Storage::disk('local')->download($attachment->path, $attachment->original_name);
     }
 
     public function events(Request $request, Ticket $ticket): JsonResponse
@@ -126,7 +151,7 @@ class TicketController extends Controller
             ->get();
 
         return response()->json([
-            'message' => 'Ticket events fetched successfully',
+            'message' => 'Riwayat aktivitas tiket berhasil dimuat',
             'data' => TicketEventResource::collection($events),
         ]);
     }
@@ -139,14 +164,14 @@ class TicketController extends Controller
             ->get();
 
         return response()->json([
-            'message' => 'Ticket views fetched successfully',
+            'message' => 'Daftar tampilan tiket berhasil dimuat',
             'data' => TicketViewResource::collection($views),
         ]);
     }
 
-    public function storeView(Request $request): JsonResponse
+    public function storeView(TicketViewStoreRequest $request): JsonResponse
     {
-        $validated = $this->validateViewStoreRequest($request);
+        $validated = $request->validated();
 
         $view = TicketView::create([
             'user_id' => $request->user()->id,
@@ -155,7 +180,7 @@ class TicketController extends Controller
         ]);
 
         return response()->json([
-            'message' => 'Ticket view saved successfully',
+            'message' => 'Tampilan tiket berhasil disimpan',
             'data' => new TicketViewResource($view),
         ], 201);
     }
@@ -169,94 +194,58 @@ class TicketController extends Controller
         $view->delete();
 
         return response()->json([
-            'message' => 'Ticket view deleted successfully',
+            'message' => 'Tampilan tiket berhasil dihapus',
         ]);
     }
 
-    public function assign(Request $request, Ticket $ticket): JsonResponse
+    public function assign(TicketAssignRequest $request, Ticket $ticket): JsonResponse
     {
         $this->authorize('assign', $ticket);
 
-        $validated = $request->validate([
-            'assignee_id' => 'nullable|exists:users,id',
-        ]);
+        $assigneeId = $request->validated('assignee_id');
 
-        $assigneeId = $validated['assignee_id'] ?? null;
-
-        if ($assigneeId !== null) {
-            $assignee = User::where('id', $assigneeId)
-                ->where('role', 'admin')
-                ->first();
-
-            if (! $assignee) {
-                return response()->json([
-                    'message' => 'Assignee must be an admin user',
-                    'data' => null,
-                ], 422);
-            }
-        }
-
-        $ticket->assigned_to = $assigneeId;
-        $ticket->save();
-
-        if ($assigneeId) {
-            $this->createNotification(
-                $assigneeId,
-                'ticket_assigned',
-                'Tiket ditugaskan',
-                "Anda ditugaskan ke ticket {$ticket->code}.",
-                ['ticket_code' => $ticket->code],
+        if ($assigneeId !== null && ! $this->ticketWorkflowService->resolveAdminAssignee($assigneeId)) {
+            return ApiErrorResponse::make(
+                request: $request,
+                status: 422,
+                code: 'VALIDATION_FAILED',
+                message: 'Pilih admin penanggung jawab yang valid.',
+                errors: ['assignee_id' => ['Pilih admin penanggung jawab yang valid.']],
             );
         }
 
-        $this->createNotification(
-            $ticket->user_id,
-            'ticket_assigned',
-            'Penanggung jawab diperbarui',
-            "Penanggung jawab untuk ticket {$ticket->code} telah diperbarui.",
-            ['ticket_code' => $ticket->code],
-        );
+        $updatedTicket = $this->ticketWorkflowService->assignTicket($ticket, $assigneeId);
 
         return response()->json([
-            'message' => 'Ticket assignment updated successfully',
-            'data' => new TicketResource($ticket->fresh(['user', 'assignedTo'])),
+            'message' => 'Penugasan tiket berhasil diperbarui',
+            'data' => new TicketResource($updatedTicket),
         ]);
     }
 
-    public function submitFeedback(Request $request, Ticket $ticket): JsonResponse
+    public function submitFeedback(TicketFeedbackStoreRequest $request, Ticket $ticket): JsonResponse
     {
         $this->authorize('feedback', $ticket);
 
         if ($ticket->status !== 'resolved') {
-            return response()->json([
-                'message' => 'Feedback can only be submitted for resolved tickets',
-                'data' => null,
-            ], 422);
+            return ApiErrorResponse::make(
+                request: $request,
+                status: 422,
+                code: 'VALIDATION_FAILED',
+                message: 'Anda hanya bisa mengirim penilaian setelah tiket selesai.',
+            );
         }
 
-        $validated = $request->validate([
-            'rating' => 'required|integer|min:1|max:5',
-            'comment' => 'nullable|string|max:1000',
-        ]);
+        /** @var \App\Models\User $actor */
+        $actor = $request->user();
 
-        $feedback = TicketFeedback::updateOrCreate(
-            ['ticket_id' => $ticket->id],
-            [
-                'user_id' => $request->user()->id,
-                'rating' => $validated['rating'],
-                'comment' => $validated['comment'] ?? null,
-            ],
-        );
-
-        $this->notifyAdmins(
-            'ticket_feedback',
-            'Feedback baru diterima',
-            "Ticket {$ticket->code} menerima rating {$feedback->rating}/5.",
-            ['ticket_code' => $ticket->code, 'rating' => $feedback->rating],
+        $feedback = $this->ticketWorkflowService->submitFeedback(
+            $ticket,
+            $actor,
+            $request->validated(),
         );
 
         return response()->json([
-            'message' => 'Feedback submitted successfully',
+            'message' => 'Penilaian berhasil dikirim',
             'data' => [
                 'id' => $feedback->id,
                 'rating' => $feedback->rating,
@@ -264,184 +253,5 @@ class TicketController extends Controller
                 'created_at' => $feedback->created_at,
             ],
         ], 201);
-    }
-
-    private function dispatchReplyNotifications(Ticket $ticket, int $actorId, ?string $newStatus): void
-    {
-        if ($actorId !== $ticket->user_id) {
-            $this->createNotification(
-                $ticket->user_id,
-                'ticket_reply',
-                'Balasan baru pada tiket Anda',
-                "Ada balasan baru untuk ticket {$ticket->code}.",
-                ['ticket_code' => $ticket->code],
-            );
-        }
-
-        $targetAdminId = $ticket->assigned_to;
-        if (! $targetAdminId) {
-            $targetAdminId = User::query()->where('role', 'admin')->value('id');
-        }
-
-        if ($targetAdminId && $targetAdminId !== $actorId) {
-            $this->createNotification(
-                $targetAdminId,
-                'ticket_reply',
-                'Balasan tiket baru',
-                "Ada balasan baru untuk ticket {$ticket->code}.",
-                ['ticket_code' => $ticket->code],
-            );
-        }
-
-        if ($newStatus !== null) {
-            $this->createNotification(
-                $ticket->user_id,
-                'ticket_status_changed',
-                'Status tiket diperbarui',
-                "Status ticket {$ticket->code} berubah menjadi {$newStatus}.",
-                ['ticket_code' => $ticket->code, 'status' => $newStatus],
-            );
-        }
-    }
-
-    private function notifyAdmins(string $type, string $title, string $body, array $data = []): void
-    {
-        $adminIds = User::query()->where('role', 'admin')->pluck('id');
-        foreach ($adminIds as $adminId) {
-            $this->createNotification($adminId, $type, $title, $body, $data);
-        }
-    }
-
-    private function createNotification(int $userId, string $type, string $title, string $body, array $data = []): void
-    {
-        UserNotification::create([
-            'user_id' => $userId,
-            'type' => $type,
-            'title' => $title,
-            'body' => $body,
-            'data' => $data,
-        ]);
-    }
-
-    private function generateUniqueCode(): string
-    {
-        do {
-            $code = 'TIC-'.random_int(100000, 999999);
-        } while (Ticket::where('code', $code)->exists());
-
-        return $code;
-    }
-
-    private function buildIndexQuery(Request $request)
-    {
-        $query = Ticket::query()
-            ->with(['user', 'assignedTo'])
-            ->withCount('ticketReplies')
-            ->orderBy('created_at', 'desc');
-
-        $this->applyIndexFilters($query, $request);
-        $this->applyIndexSorting($query, $request);
-
-        if ($request->user()?->role === 'user') {
-            $query->where('user_id', $request->user()->id);
-        }
-
-        return $query;
-    }
-
-    private function applyIndexFilters($query, Request $request): void
-    {
-        if ($request->filled('search')) {
-            $query->where(function ($builder) use ($request) {
-                $builder
-                    ->where('code', 'like', '%'.$request->string('search').'%')
-                    ->orWhere('title', 'like', '%'.$request->string('search').'%');
-            });
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status'));
-        }
-
-        if ($request->filled('priority')) {
-            $query->where('priority', $request->string('priority'));
-        }
-
-        if ($request->filled('created_from')) {
-            $query->whereDate('created_at', '>=', $request->string('created_from'));
-        }
-
-        if ($request->filled('created_to')) {
-            $query->whereDate('created_at', '<=', $request->string('created_to'));
-        }
-
-        if ($request->filled('assigned_to')) {
-            if ($request->string('assigned_to')->toString() === 'me') {
-                $query->where('assigned_to', $request->user()->id);
-            } else {
-                $query->where('assigned_to', $request->integer('assigned_to'));
-            }
-        }
-
-        if ($request->boolean('escalated')) {
-            $query->whereNotNull('escalated_at');
-        }
-    }
-
-    private function applyIndexSorting($query, Request $request): void
-    {
-        $sortBy = $request->string('sort_by')->toString();
-        $sortDirection = strtolower($request->string('sort_direction', 'desc')->toString());
-
-        if (! in_array($sortBy, self::INDEX_SORT_COLUMNS, true)) {
-            return;
-        }
-
-        $direction = $sortDirection === 'asc' ? 'asc' : 'desc';
-        $query->reorder()->orderBy($sortBy, $direction);
-    }
-
-    private function createTicketFromRequest(TicketStoreRequest $request): Ticket
-    {
-        $data = $request->validated();
-
-        $ticket = new Ticket;
-        $ticket->user_id = $request->user()->id;
-        $ticket->assigned_to = null;
-        $ticket->code = $this->generateUniqueCode();
-        $ticket->title = $data['title'];
-        $ticket->description = $data['description'];
-        $ticket->priority = $data['priority'];
-        $ticket->save();
-
-        return $ticket;
-    }
-
-    private function applyReplyStatusChange(Ticket $ticket, ?string $status): void
-    {
-        if ($status === null) {
-            return;
-        }
-
-        $ticket->status = $status;
-        $ticket->completed_at = $status === 'resolved' ? now() : null;
-        $ticket->save();
-    }
-
-    private function validateViewStoreRequest(Request $request): array
-    {
-        return $request->validate([
-            'name' => 'required|string|max:80',
-            'filters' => 'required|array',
-            'filters.search' => 'nullable|string|max:255',
-            'filters.status' => 'nullable|in:open,onprogress,resolved,rejected',
-            'filters.priority' => 'nullable|in:low,medium,high',
-            'filters.created_from' => 'nullable|date',
-            'filters.created_to' => 'nullable|date',
-            'filters.assigned_to' => 'nullable',
-            'filters.escalated' => 'nullable',
-            'filters.sort_by' => 'nullable|in:created_at,updated_at,priority,status',
-            'filters.sort_direction' => 'nullable|in:asc,desc',
-        ]);
     }
 }

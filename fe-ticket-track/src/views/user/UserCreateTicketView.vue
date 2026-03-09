@@ -3,11 +3,13 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import UserTopNav from '@/layouts/UserTopNav.vue'
 import { createTicket } from '@/api/tickets'
+import { extractApiErrorMessage, extractApiFieldErrors } from '@/security/apiError'
 import type { TicketPriority } from '@/types/api'
 
 const router = useRouter()
 const loading = ref(false)
 const error = ref('')
+const fieldErrors = ref<Record<string, string>>({})
 
 const form = reactive({
   title: '',
@@ -18,11 +20,13 @@ const form = reactive({
 async function submit() {
   loading.value = true
   error.value = ''
+  fieldErrors.value = {}
   try {
     const response = await createTicket(form)
     await router.push(`/user/tickets/${response.data.code}`)
-  } catch (e: any) {
-    error.value = e?.response?.data?.message ?? 'Gagal membuat tiket'
+  } catch (caughtError: unknown) {
+    error.value = extractApiErrorMessage(caughtError)
+    fieldErrors.value = extractApiFieldErrors(caughtError)
   } finally {
     loading.value = false
   }
@@ -57,6 +61,7 @@ async function submit() {
               type="text"
               required
             />
+            <p v-if="fieldErrors.title" class="mt-1 text-xs text-red-600">{{ fieldErrors.title }}</p>
           </div>
 
           <div>
@@ -69,6 +74,9 @@ async function submit() {
               <option value="medium">Medium</option>
               <option value="high">High</option>
             </select>
+            <p v-if="fieldErrors.priority" class="mt-1 text-xs text-red-600">
+              {{ fieldErrors.priority }}
+            </p>
           </div>
 
           <div>
@@ -78,19 +86,22 @@ async function submit() {
               class="min-h-40 w-full rounded-lg border border-gray-300 px-4 py-3"
               required
             ></textarea>
+            <p v-if="fieldErrors.description" class="mt-1 text-xs text-red-600">
+              {{ fieldErrors.description }}
+            </p>
           </div>
 
           <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
 
           <div class="flex justify-end gap-3">
             <RouterLink
-              class="rounded-lg border border-gray-300 px-6 py-2.5 text-sm font-medium"
+              class="btn btn-secondary"
               to="/user/tickets"
             >
               Batal
             </RouterLink>
             <button
-              class="rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-white"
+              class="btn btn-primary"
               :disabled="loading"
               type="submit"
             >

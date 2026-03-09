@@ -14,6 +14,21 @@
   "categories": {
     "correctness": "error"
   },
+  "overrides": [
+    {
+      "files": ["**/*.vue"],
+      "rules": {
+        "eslint/max-lines": [
+          "error",
+          {
+            "max": 200,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ]
+      }
+    }
+  ],
   "rules": {
     "vue/no-v-html": "error"
   }

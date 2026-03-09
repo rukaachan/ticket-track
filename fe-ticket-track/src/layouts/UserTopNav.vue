@@ -12,18 +12,22 @@ async function onLogout() {
   await auth.logout()
   await router.push('/login')
 }
+
+async function onOpenProfile() {
+  await router.push('/user/profile')
+}
 </script>
 
 <template>
-  <header class="border-b border-border-light bg-card-light">
-    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+  <header class="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm">
+    <div class="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
       <AppLogo />
 
-      <div class="flex items-center gap-4">
+      <div class="flex items-center gap-2 sm:gap-3">
         <NotificationBell />
-        <AvatarChip />
+        <AvatarChip @click="onOpenProfile" />
         <button
-          class="rounded-lg border border-border-light px-3 py-1.5 text-sm"
+          class="btn btn-secondary rounded-xl px-3.5"
           type="button"
           @click="onLogout"
         >

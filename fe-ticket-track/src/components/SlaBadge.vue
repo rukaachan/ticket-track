@@ -6,16 +6,21 @@ const props = defineProps<{
   remainingHours: number
 }>()
 
+function hourLabel(value: number) {
+  const abs = Math.abs(Math.round(value))
+  return `${abs} jam`
+}
+
 const label = computed(() => {
   switch (props.state) {
     case 'resolved':
-      return 'SLA Selesai'
+      return 'Selesai'
     case 'breached':
-      return 'SLA Terlewati'
+      return `Lewat batas waktu ${hourLabel(props.remainingHours)}`
     case 'warning':
-      return `SLA Warning (${Math.max(0, props.remainingHours)}j)`
+      return `Hampir lewat batas (${hourLabel(Math.max(0, props.remainingHours))} lagi)`
     default:
-      return `SLA Aman (${Math.max(0, props.remainingHours)}j)`
+      return `Waktu tersisa ${hourLabel(Math.max(0, props.remainingHours))}`
   }
 })
 

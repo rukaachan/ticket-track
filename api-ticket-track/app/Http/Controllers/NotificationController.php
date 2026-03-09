@@ -22,7 +22,7 @@ class NotificationController extends Controller
         $notifications = $query->limit(50)->get();
 
         return response()->json([
-            'message' => 'Notifications fetched successfully',
+            'message' => 'Notifikasi berhasil dimuat',
             'data' => NotificationResource::collection($notifications),
         ]);
     }
@@ -35,7 +35,7 @@ class NotificationController extends Controller
             ->count();
 
         return response()->json([
-            'message' => 'Unread notifications count fetched successfully',
+            'message' => 'Jumlah notifikasi belum dibaca berhasil dimuat',
             'data' => [
                 'unread_count' => $count,
             ],
@@ -54,7 +54,7 @@ class NotificationController extends Controller
         }
 
         return response()->json([
-            'message' => 'Notification marked as read',
+            'message' => 'Notifikasi ditandai sudah dibaca',
             'data' => new NotificationResource($notification),
         ]);
     }
@@ -67,7 +67,7 @@ class NotificationController extends Controller
             ->update(['read_at' => now()]);
 
         return response()->json([
-            'message' => 'All notifications marked as read',
+            'message' => 'Semua notifikasi ditandai sudah dibaca',
             'data' => null,
         ]);
     }

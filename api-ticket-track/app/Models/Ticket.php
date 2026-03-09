@@ -94,6 +94,11 @@ class Ticket extends Model
         return $this->hasOne(TicketFeedback::class);
     }
 
+    public function attachments()
+    {
+        return $this->hasMany(TicketAttachment::class);
+    }
+
     public function slaTargetHours(): int
     {
         return match ($this->priority) {
