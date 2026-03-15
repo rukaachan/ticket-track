@@ -26,7 +26,7 @@ class TicketSeeder extends Seeder
             [
                 'code' => 'TIC-100002',
                 'user_email' => 'user2@tickettrack.com',
-                'assigned_email' => 'lead@tickettrack.com',
+                'assigned_email' => 'admin@tickettrack.com',
                 'title' => 'Printer lantai 2 tidak merespon',
                 'description' => 'Antrian cetak menumpuk sejak pagi, printer tidak mengeluarkan halaman.',
                 'status' => 'onprogress',
@@ -48,7 +48,7 @@ class TicketSeeder extends Seeder
             [
                 'code' => 'TIC-100004',
                 'user_email' => 'user4@tickettrack.com',
-                'assigned_email' => 'lead@tickettrack.com',
+                'assigned_email' => 'admin@tickettrack.com',
                 'title' => 'Permintaan instalasi software non-standar',
                 'description' => 'Butuh software desain tambahan untuk proyek sementara.',
                 'status' => 'rejected',
@@ -81,7 +81,7 @@ class TicketSeeder extends Seeder
             [
                 'code' => 'TIC-100007',
                 'user_email' => 'user2@tickettrack.com',
-                'assigned_email' => 'lead@tickettrack.com',
+                'assigned_email' => 'admin@tickettrack.com',
                 'title' => 'Wi-Fi meeting room sering putus',
                 'description' => 'Koneksi internet di ruang rapat terputus setiap 10-15 menit.',
                 'status' => 'open',

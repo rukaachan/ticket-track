@@ -2,17 +2,85 @@
 
 namespace App\Services;
 
+use App\Http\Resources\DashboardRecentTicketResource;
 use App\Models\Ticket;
 use App\Models\TicketFeedback;
 use App\Models\User;
+use App\Models\UserNotification;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class DashboardStatisticsService
 {
-    public function __construct(private TicketEscalationService $ticketEscalationService) {}
+    private const CACHE_TTL_SECONDS = 15;
 
     public function getStatisticsForUser(?User $user): array
+    {
+        $cacheKey = sprintf('dashboard:overview:%s', $user?->id ?? 'guest');
+
+        return Cache::remember($cacheKey, now()->addSeconds(self::CACHE_TTL_SECONDS), function () use ($user) {
+            $baseQuery = $this->scopedTicketQuery($user);
+
+            $ticketAggregates = (clone $baseQuery)
+                ->selectRaw('COUNT(*) as total_tickets')
+                ->selectRaw("SUM(CASE WHEN status != 'resolved' THEN 1 ELSE 0 END) as active_tickets")
+                ->selectRaw("SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) as open_tickets")
+                ->selectRaw("SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) as resolved_tickets")
+                ->selectRaw("SUM(CASE WHEN status = 'onprogress' THEN 1 ELSE 0 END) as onprogress_tickets")
+                ->selectRaw("SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejected_tickets")
+                ->first();
+
+            $scopedTicketIds = (clone $baseQuery)->select('id');
+            $csatQuery = TicketFeedback::query()->whereIn('ticket_id', $scopedTicketIds);
+
+            return [
+                'total_tickets' => (int) ($ticketAggregates->total_tickets ?? 0),
+                'active_tickets' => (int) ($ticketAggregates->active_tickets ?? 0),
+                'open_tickets' => (int) ($ticketAggregates->open_tickets ?? 0),
+                'resolved_tickets' => (int) ($ticketAggregates->resolved_tickets ?? 0),
+                'avg_resolution_time' => max(0, round($this->averageResolutionHours($baseQuery) ?? 0)),
+                'avg_first_response_time_hours' => max(0, round($this->averageFirstResponseHours($baseQuery) ?? 0)),
+                'overdue_tickets' => $this->overdueTicketCount($baseQuery),
+                'csat_avg' => round((float) ($csatQuery->avg('rating') ?? 0), 2),
+                'csat_total' => $csatQuery->count(),
+                'status_distribution' => [
+                    'open' => (int) ($ticketAggregates->open_tickets ?? 0),
+                    'onprogress' => (int) ($ticketAggregates->onprogress_tickets ?? 0),
+                    'resolved' => (int) ($ticketAggregates->resolved_tickets ?? 0),
+                    'rejected' => (int) ($ticketAggregates->rejected_tickets ?? 0),
+                ],
+                'unread_notification_count' => $this->unreadNotificationCount($user),
+            ];
+        });
+    }
+
+    public function getRecentTicketsForUser(?User $user): array
+    {
+        $cacheKey = sprintf('dashboard:recent-tickets:%s', $user?->id ?? 'guest');
+
+        return Cache::remember($cacheKey, now()->addSeconds(self::CACHE_TTL_SECONDS), function () use ($user) {
+            $baseQuery = $this->scopedTicketQuery($user);
+
+            return DashboardRecentTicketResource::collection(
+                (clone $baseQuery)
+                    ->select([
+                        'id',
+                        'code',
+                        'title',
+                        'status',
+                        'created_at',
+                    ])
+                    ->orderByDesc('updated_at')
+                    ->orderByDesc('id')
+                    ->limit(3)
+                    ->get(),
+            )->resolve();
+        });
+    }
+
+    private function scopedTicketQuery(?User $user): Builder
     {
         $baseQuery = Ticket::query();
 
@@ -20,40 +88,29 @@ class DashboardStatisticsService
             $baseQuery->where('user_id', $user->id);
         }
 
-        (clone $baseQuery)
-            ->where('status', '!=', 'resolved')
-            ->get()
-            ->each(fn (Ticket $ticket) => $this->ticketEscalationService->escalateIfNeeded($ticket));
-
-        $statusCounts = (clone $baseQuery)
-            ->selectRaw('status, COUNT(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
-
-        $ticketIds = (clone $baseQuery)->pluck('id');
-        $csatQuery = TicketFeedback::query()->whereIn('ticket_id', $ticketIds);
-
-        return [
-            'total_tickets' => (clone $baseQuery)->count(),
-            'active_tickets' => (clone $baseQuery)->where('status', '!=', 'resolved')->count(),
-            'open_tickets' => (clone $baseQuery)->where('status', 'open')->count(),
-            'resolved_tickets' => (clone $baseQuery)->where('status', 'resolved')->count(),
-            'avg_resolution_time' => max(0, round($this->averageResolutionHours($baseQuery) ?? 0)),
-            'avg_first_response_time_hours' => max(0, round($this->averageFirstResponseHours($baseQuery) ?? 0)),
-            'overdue_tickets' => $this->overdueTicketCount($baseQuery),
-            'csat_avg' => round((float) ($csatQuery->avg('rating') ?? 0), 2),
-            'csat_total' => $csatQuery->count(),
-            'status_distribution' => [
-                'open' => (int) ($statusCounts['open'] ?? 0),
-                'onprogress' => (int) ($statusCounts['onprogress'] ?? 0),
-                'resolved' => (int) ($statusCounts['resolved'] ?? 0),
-                'rejected' => (int) ($statusCounts['rejected'] ?? 0),
-            ],
-        ];
+        return $baseQuery;
     }
 
     private function averageResolutionHours(Builder $baseQuery): float|int|null
     {
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver === 'sqlite') {
+            return (clone $baseQuery)
+                ->where('status', 'resolved')
+                ->whereNotNull('completed_at')
+                ->selectRaw('AVG((julianday(completed_at) - julianday(created_at)) * 24) as aggregate')
+                ->value('aggregate');
+        }
+
+        if ($driver === 'mysql') {
+            return (clone $baseQuery)
+                ->where('status', 'resolved')
+                ->whereNotNull('completed_at')
+                ->selectRaw('AVG(TIMESTAMPDIFF(HOUR, created_at, completed_at)) as aggregate')
+                ->value('aggregate');
+        }
+
         return (clone $baseQuery)
             ->where('status', 'resolved')
             ->whereNotNull('completed_at')
@@ -63,41 +120,65 @@ class DashboardStatisticsService
 
     private function averageFirstResponseHours(Builder $baseQuery): float|int|null
     {
-        return $this->firstResponseSamples($baseQuery)->avg();
-    }
+        $driver = DB::connection()->getDriverName();
+        $firstReplies = DB::table('ticket_replies')
+            ->selectRaw('ticket_id, MIN(created_at) as first_reply_at')
+            ->groupBy('ticket_id');
 
-    private function firstResponseSamples(Builder $baseQuery): Collection
-    {
+        if ($driver === 'sqlite') {
+            return (clone $baseQuery)
+                ->joinSub($firstReplies, 'first_replies', function ($join) {
+                    $join->on('tickets.id', '=', 'first_replies.ticket_id');
+                })
+                ->selectRaw('AVG((julianday(first_replies.first_reply_at) - julianday(tickets.created_at)) * 24) as aggregate')
+                ->value('aggregate');
+        }
+
+        if ($driver === 'mysql') {
+            return (clone $baseQuery)
+                ->joinSub($firstReplies, 'first_replies', function ($join) {
+                    $join->on('tickets.id', '=', 'first_replies.ticket_id');
+                })
+                ->selectRaw('AVG(TIMESTAMPDIFF(HOUR, tickets.created_at, first_replies.first_reply_at)) as aggregate')
+                ->value('aggregate');
+        }
+
         return (clone $baseQuery)
-            ->whereHas('ticketReplies')
-            ->with(['ticketReplies' => fn ($query) => $query->orderBy('created_at', 'asc')])
-            ->get(['id', 'created_at'])
-            ->map(function (Ticket $ticket) {
-                $firstReply = $ticket->ticketReplies->first();
-
-                if (! $firstReply) {
-                    return null;
-                }
-
-                return $ticket->created_at->diffInHours($firstReply->created_at, false);
+            ->joinSub($firstReplies, 'first_replies', function ($join) {
+                $join->on('tickets.id', '=', 'first_replies.ticket_id');
             })
-            ->filter(static fn ($value) => is_int($value) || is_float($value));
+            ->get(['tickets.created_at', 'first_replies.first_reply_at'])
+            ->avg(fn ($ticket) => Carbon::parse($ticket->created_at)->diffInHours(Carbon::parse($ticket->first_reply_at), false));
     }
 
     private function overdueTicketCount(Builder $baseQuery): int
     {
         return (clone $baseQuery)
             ->where('status', '!=', 'resolved')
-            ->get(['priority', 'created_at'])
-            ->filter(function (Ticket $ticket) {
-                $target = match ($ticket->priority) {
-                    'high' => 8,
-                    'medium' => 24,
-                    default => 72,
-                };
-
-                return now()->greaterThan($ticket->created_at->copy()->addHours($target));
+            ->where(function (Builder $query) {
+                $query
+                    ->where(fn (Builder $builder) => $builder
+                        ->where('priority', 'high')
+                        ->where('created_at', '<=', Carbon::now()->subHours(8)))
+                    ->orWhere(fn (Builder $builder) => $builder
+                        ->where('priority', 'medium')
+                        ->where('created_at', '<=', Carbon::now()->subHours(24)))
+                    ->orWhere(fn (Builder $builder) => $builder
+                        ->where('priority', 'low')
+                        ->where('created_at', '<=', Carbon::now()->subHours(72)));
             })
+            ->count();
+    }
+
+    private function unreadNotificationCount(?User $user): int
+    {
+        if (! $user) {
+            return 0;
+        }
+
+        return UserNotification::query()
+            ->where('user_id', $user->id)
+            ->whereNull('read_at')
             ->count();
     }
 }

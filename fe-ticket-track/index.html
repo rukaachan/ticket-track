@@ -1,16 +1,64 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
   <head>
     <meta charset="UTF-8">
     <link rel="icon" href="/favicon.ico">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta
+      name="description"
+      content="TicketTrack membantu admin dan pengguna memantau tiket dukungan, status penanganan, dan notifikasi terbaru."
+    >
     <title>TicketTrack</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <style>
+      #boot-splash {
+        display: none;
+      }
+
+      html[data-boot-splash='admin-dashboard']:not([data-app-ready='true']) #boot-splash {
+        position: fixed;
+        inset: 0 0 auto;
+        z-index: 9999;
+        display: block;
+        pointer-events: none;
+      }
+
+      .boot-loader {
+        height: 3px;
+        width: 100%;
+        overflow: hidden;
+        background: rgba(191, 219, 254, 0.7);
+      }
+
+      .boot-loader::after {
+        content: '';
+        display: block;
+        height: 100%;
+        width: 35%;
+        background: linear-gradient(90deg, #2563eb, #60a5fa);
+        animation: boot-progress 1s ease-in-out infinite;
+      }
+
+      @keyframes boot-progress {
+        0% {
+          transform: translateX(-100%);
+        }
+
+        100% {
+          transform: translateX(300%);
+        }
+      }
+    </style>
+    <script>
+      if (window.location.pathname === '/admin/dashboard') {
+        document.documentElement.dataset.bootSplash = 'admin-dashboard'
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>
+    <div id="boot-splash" aria-hidden="true">
+      <div class="boot-loader"></div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

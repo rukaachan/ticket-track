@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
 import UserTopNav from '@/layouts/UserTopNav.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import PriorityBadge from '@/components/PriorityBadge.vue'
@@ -48,7 +49,7 @@ onMounted(() => {
         class="mb-6 inline-flex items-center text-sm text-text-sub-light hover:text-primary"
         to="/user/tickets"
       >
-        <span class="material-symbols-outlined mr-1 text-lg">arrow_back</span>
+        <AppIcon class="mr-1 text-xs" name="arrow_back" />
         Kembali ke Daftar Tiket
       </RouterLink>
 
@@ -130,7 +131,7 @@ onMounted(() => {
               @click="downloadAttachmentFile(attachment)"
             >
               <span class="truncate pr-2">{{ attachment.original_name }}</span>
-              <span class="material-symbols-outlined text-base text-gray-500">download</span>
+              <AppIcon class="text-xs text-gray-500" name="download" />
             </button>
             <p v-if="attachments.length === 0" class="text-xs text-gray-500">Belum ada lampiran.</p>
           </div>

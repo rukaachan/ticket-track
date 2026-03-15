@@ -11,7 +11,6 @@ class PersonalAccessTokenSeeder extends Seeder
     {
         $emails = [
             'admin@tickettrack.com',
-            'lead@tickettrack.com',
             'user1@tickettrack.com',
         ];
 

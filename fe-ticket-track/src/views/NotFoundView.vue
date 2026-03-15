@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
 import AppLogo from '@/components/AppLogo.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -41,7 +42,7 @@ const primaryLabel = computed(() => {
 
         <span class="not-found-badge">Halaman tidak ditemukan</span>
         <div class="not-found-icon">
-          <span class="material-symbols-outlined text-[2rem]">travel_explore</span>
+          <AppIcon class="text-lg" name="travel_explore" />
         </div>
         <h1 class="not-found-title">Rute yang Anda buka tidak tersedia.</h1>
         <p class="not-found-copy">

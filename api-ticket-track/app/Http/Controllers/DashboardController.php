@@ -19,4 +19,12 @@ class DashboardController extends Controller
             ),
         ]);
     }
+
+    public function getRecentTickets(Request $request)
+    {
+        return response()->json([
+            'message' => 'Aktivitas tiket terbaru berhasil dimuat',
+            'data' => $this->dashboardStatisticsService->getRecentTicketsForUser($request->user()),
+        ]);
+    }
 }

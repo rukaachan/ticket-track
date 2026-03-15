@@ -23,7 +23,7 @@ function goTo(page: number) {
     <p class="text-xs text-slate-500">{{ total }} tiket • Halaman {{ currentPage }} / {{ lastPage }}</p>
     <div class="flex items-center gap-2">
       <button
-        class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+        class="btn btn-secondary btn-sm"
         :disabled="currentPage <= 1"
         type="button"
         @click="goTo(currentPage - 1)"
@@ -31,7 +31,7 @@ function goTo(page: number) {
         Sebelumnya
       </button>
       <button
-        class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+        class="btn btn-secondary btn-sm"
         :disabled="currentPage >= lastPage"
         type="button"
         @click="goTo(currentPage + 1)"

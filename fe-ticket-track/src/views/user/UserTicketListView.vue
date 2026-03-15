@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
 import UserTopNav from '@/layouts/UserTopNav.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import PriorityBadge from '@/components/PriorityBadge.vue'
@@ -121,43 +122,49 @@ onMounted(() => {
           class="btn btn-primary w-full sm:w-auto"
           to="/user/tickets/new"
         >
-          <span class="material-symbols-outlined mr-2 text-xl">add</span>
+          <AppIcon class="mr-2 text-sm" name="add" />
           Buat Tiket
         </RouterLink>
       </div>
 
       <section class="mb-6 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-soft sm:p-5 lg:mb-8 lg:p-6">
-        <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,0.9fr))_auto]">
-          <input
-            v-model="filters.search"
-            class="h-12 rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900 transition-colors duration-200 placeholder:text-slate-400 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
-            placeholder="Cari tiket..."
-            type="text"
-          />
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.6fr)_13rem_13rem_auto]">
+          <div class="md:col-span-2 xl:col-span-1">
+            <input
+              v-model="filters.search"
+              class="app-field"
+              placeholder="Cari tiket..."
+              type="text"
+            />
+          </div>
 
-          <select
-            v-model="filters.status"
-            class="h-12 rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900 transition-colors duration-200 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
-          >
-            <option value="">Semua Status</option>
-            <option value="open">Terbuka</option>
-            <option value="onprogress">Diproses</option>
-            <option value="resolved">Selesai</option>
-            <option value="rejected">Ditolak</option>
-          </select>
+          <div class="xl:max-w-[13rem]">
+            <select
+              v-model="filters.status"
+              class="app-field"
+            >
+              <option value="">Semua Status</option>
+              <option value="open">Terbuka</option>
+              <option value="onprogress">Diproses</option>
+              <option value="resolved">Selesai</option>
+              <option value="rejected">Ditolak</option>
+            </select>
+          </div>
 
-          <select
-            v-model="filters.priority"
-            class="h-12 rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900 transition-colors duration-200 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
-          >
-            <option value="">Semua Prioritas</option>
-            <option value="low">Rendah</option>
-            <option value="medium">Sedang</option>
-            <option value="high">Tinggi</option>
-          </select>
+          <div class="xl:max-w-[13rem]">
+            <select
+              v-model="filters.priority"
+              class="app-field"
+            >
+              <option value="">Semua Prioritas</option>
+              <option value="low">Rendah</option>
+              <option value="medium">Sedang</option>
+              <option value="high">Tinggi</option>
+            </select>
+          </div>
 
           <button
-            class="btn btn-primary"
+            class="btn btn-primary md:w-fit xl:w-auto"
             type="button"
             @click="applyFilters"
           >
@@ -172,9 +179,10 @@ onMounted(() => {
               type="button"
               @click="toggleAdvancedFilters"
             >
-              <span class="material-symbols-outlined mr-2 text-lg">
-                {{ showAdvancedFilters ? 'filter_list_off' : 'filter_alt' }}
-              </span>
+              <AppIcon
+                :name="showAdvancedFilters ? 'filter_list_off' : 'filter_alt'"
+                class="mr-2 text-xs"
+              />
               Filter Lanjutan
             </button>
             <button
@@ -190,18 +198,18 @@ onMounted(() => {
             type="button"
             @click="showSaveViewModal = true"
           >
-            <span class="material-symbols-outlined mr-2 text-lg">bookmark_add</span>
+            <AppIcon class="mr-2 text-xs" name="bookmark_add" />
             Simpan View
           </button>
         </div>
 
         <div v-if="showAdvancedFilters" class="mt-4 space-y-4 border-t border-slate-100 pt-4">
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[16rem_16rem]">
             <label class="space-y-2 text-sm font-medium text-slate-700">
               <span>Dari tanggal</span>
               <input
                 v-model="filters.created_from"
-                class="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900 transition-colors duration-200 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                class="app-field"
                 type="date"
               />
             </label>
@@ -210,7 +218,7 @@ onMounted(() => {
               <span>Sampai tanggal</span>
               <input
                 v-model="filters.created_to"
-                class="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900 transition-colors duration-200 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                class="app-field"
                 type="date"
               />
             </label>
@@ -230,17 +238,19 @@ onMounted(() => {
               </span>
             </div>
 
-            <div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-              <select
-                v-model="selectedViewId"
-                class="h-12 rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900 transition-colors duration-200 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
-                @change="onApplySavedView"
-              >
-                <option value="">Pilih Saved View</option>
-                <option v-for="view in savedViews" :key="view.id" :value="String(view.id)">
-                  {{ view.name }}
-                </option>
-              </select>
+            <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,22rem)_auto] md:items-end md:justify-start">
+              <div class="md:max-w-[22rem]">
+                <select
+                  v-model="selectedViewId"
+                  class="app-field"
+                  @change="onApplySavedView"
+                >
+                  <option value="">Pilih Saved View</option>
+                  <option v-for="view in savedViews" :key="view.id" :value="String(view.id)">
+                    {{ view.name }}
+                  </option>
+                </select>
+              </div>
               <button
                 class="btn btn-destructive"
                 :disabled="!selectedViewId"

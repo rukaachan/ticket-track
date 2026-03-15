@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
 import AppLogo from '@/components/AppLogo.vue'
 import AvatarChip from '@/components/AvatarChip.vue'
 import NotificationBell from '@/components/NotificationBell.vue'
@@ -27,10 +28,11 @@ async function onOpenProfile() {
         <NotificationBell />
         <AvatarChip @click="onOpenProfile" />
         <button
-          class="btn btn-secondary rounded-xl px-3.5"
+          class="btn btn-destructive rounded-xl px-3.5"
           type="button"
           @click="onLogout"
         >
+          <AppIcon name="logout" />
           Keluar
         </button>
       </div>

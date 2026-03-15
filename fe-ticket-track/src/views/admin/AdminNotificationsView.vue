@@ -6,6 +6,7 @@ import {
   markAllNotificationsAsRead,
   markNotificationAsRead,
 } from '@/api/notifications'
+import AdminPageHeader from '@/components/AdminPageHeader.vue'
 import AdminSidebar from '@/layouts/AdminSidebar.vue'
 import type { NotificationDto } from '@/types/api'
 import { formatDate } from '@/utils'
@@ -53,19 +54,17 @@ onMounted(() => {
     <AdminSidebar />
 
     <main class="admin-main">
-      <header class="mb-6 flex items-center justify-between">
-        <div>
-          <h1 class="admin-page-title">Notifikasi</h1>
-          <p class="admin-page-subtitle">Kelola notifikasi tiket dan update terbaru.</p>
-        </div>
-        <button
-          class="btn btn-secondary"
-          type="button"
-          @click="readAll"
-        >
-          Tandai semua dibaca
-        </button>
-      </header>
+      <AdminPageHeader title="Notifikasi" subtitle="Kelola notifikasi tiket dan update terbaru.">
+        <template #actions>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            @click="readAll"
+          >
+            Tandai semua dibaca
+          </button>
+        </template>
+      </AdminPageHeader>
 
       <p
         v-if="error"

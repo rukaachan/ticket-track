@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 
 defineEmits<{
@@ -38,6 +39,6 @@ const displayRole = computed(() => (auth.user?.role === 'admin' ? 'Admin' : 'Use
       <div class="truncate text-sm font-semibold text-slate-800">{{ displayName }}</div>
       <div class="text-xs text-slate-500">{{ displayRole }}</div>
     </div>
-    <span class="material-symbols-outlined text-base text-slate-400">chevron_right</span>
+    <AppIcon class="text-xs text-slate-400" name="chevron_right" />
   </button>
 </template>

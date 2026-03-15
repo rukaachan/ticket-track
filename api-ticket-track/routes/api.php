@@ -22,6 +22,10 @@ Route::middleware('auth:sanctum')->group(function () {
         DashboardController::class,
         'getStatistics',
     ]);
+    Route::get('/dashboard/recent-tickets', [
+        DashboardController::class,
+        'getRecentTickets',
+    ]);
 
     Route::get('/users/agents', [UserController::class, 'agents']);
 

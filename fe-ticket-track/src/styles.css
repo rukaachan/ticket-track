@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  font-family: Inter, sans-serif;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #111827;
   background-color: #f3f4f6;
 }
@@ -95,7 +95,7 @@ body {
   }
 
   .auth-ticket__divider {
-    @apply relative hidden bg-slate-50 lg:block;
+    @apply relative hidden bg-transparent lg:block;
   }
 
   .auth-ticket__perforation {
@@ -170,6 +170,10 @@ body {
     @apply h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-base text-slate-900 transition-colors duration-200 placeholder:text-slate-400 focus-visible:border-primary focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20;
   }
 
+  .app-field {
+    @apply h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900 transition-colors duration-200 placeholder:text-slate-400 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20;
+  }
+
   .auth-textarea {
     @apply min-h-28 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-slate-900 transition-colors duration-200 placeholder:text-slate-400 focus-visible:border-primary focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20;
   }
@@ -230,11 +234,39 @@ body {
   }
 
   .admin-surface {
-    @apply rounded-2xl border border-slate-100 bg-white/80 shadow-soft backdrop-blur-sm;
+    @apply rounded-2xl border border-slate-100 bg-white shadow-soft;
+  }
+
+  .admin-section-header {
+    @apply flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6;
+  }
+
+  .admin-stat-chip {
+    @apply inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 shadow-sm;
+  }
+
+  .admin-meta-chip {
+    @apply inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2;
+  }
+
+  .admin-subcard {
+    @apply rounded-[1.35rem] border border-slate-200 bg-white p-4;
+  }
+
+  .admin-subcard-muted {
+    @apply rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-4 sm:p-5;
+  }
+
+  .admin-icon-button {
+    @apply btn-icon rounded-xl;
   }
 
   .admin-input {
     @apply h-11 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm transition-colors duration-200 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30;
+  }
+
+  .utility-select {
+    @apply h-9 w-full rounded-md border border-slate-200 bg-white py-1.5 pl-2 pr-8 text-xs shadow-sm transition-colors duration-200 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20;
   }
 
   .user-page-shell {

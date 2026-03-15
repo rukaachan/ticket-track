@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 
 defineProps<{
   icon?: string
   title?: string
+  compact?: boolean
 }>()
 
 const auth = useAuthStore()
@@ -26,9 +28,13 @@ const homePath = computed(() => {
 <template>
   <RouterLink
     :to="homePath"
-    class="inline-flex items-center gap-2 font-bold text-primary transition-opacity duration-200 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+    class="inline-flex items-center font-bold text-primary transition-[gap,opacity] duration-300 ease-out hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+    :class="compact ? 'justify-center gap-0' : 'gap-2'"
   >
-    <span class="material-symbols-outlined text-3xl">{{ icon ?? 'dataset' }}</span>
-    <span class="text-xl">{{ title ?? 'TicketTrack' }}</span>
+    <AppIcon :name="icon ?? 'dataset'" class="text-lg" />
+    <span
+      class="overflow-hidden whitespace-nowrap text-lg transition-[max-width,opacity,transform,margin] duration-300 ease-out"
+      :class="compact ? 'ml-0 max-w-0 translate-x-[-6px] opacity-0' : 'ml-0 max-w-[10rem] translate-x-0 opacity-100'"
+    >{{ title ?? 'TicketTrack' }}</span>
   </RouterLink>
 </template>

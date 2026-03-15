@@ -6,6 +6,7 @@ use App\Models\Ticket;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class TicketIndexService
 {
@@ -58,11 +59,11 @@ class TicketIndexService
         }
 
         if ($request->filled('created_from')) {
-            $query->whereDate('created_at', '>=', $request->string('created_from')->toString());
+            $query->where('created_at', '>=', Carbon::parse($request->string('created_from')->toString())->startOfDay());
         }
 
         if ($request->filled('created_to')) {
-            $query->whereDate('created_at', '<=', $request->string('created_to')->toString());
+            $query->where('created_at', '<=', Carbon::parse($request->string('created_to')->toString())->endOfDay());
         }
 
         if ($request->filled('assigned_to')) {

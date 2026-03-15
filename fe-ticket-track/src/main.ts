@@ -22,3 +22,8 @@ app.use(pinia)
 app.use(router)
 
 app.mount('#app')
+
+document.documentElement.dataset.appReady = 'true'
+document.body.dataset.appReady = 'true'
+delete document.documentElement.dataset.bootSplash
+delete document.body.dataset.bootSplash

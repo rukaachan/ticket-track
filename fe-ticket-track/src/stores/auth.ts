@@ -5,7 +5,7 @@ import { authStorage } from '@/security/authStorage'
 import type { UserDto } from '@/types/api'
 
 export const useAuthStore = defineStore('auth', () => {
-  const user = ref<UserDto | null>(null)
+  const user = ref<UserDto | null>(authStorage.getUser())
   const token = ref<string | null>(authStorage.getToken())
   const loading = ref(false)
 
@@ -16,12 +16,14 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = nextToken
     user.value = nextUser
     authStorage.setToken(nextToken)
+    authStorage.setUser(nextUser)
   }
 
   function clearSession() {
     token.value = null
     user.value = null
     authStorage.clearToken()
+    authStorage.clearUser()
   }
 
   async function bootstrap() {
@@ -32,6 +34,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const response = await authApi.me()
       user.value = response.data
+      authStorage.setUser(response.data)
     } catch {
       clearSession()
     }

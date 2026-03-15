@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
 import UserTopNav from '@/layouts/UserTopNav.vue'
 import { createTicket } from '@/api/tickets'
 import { extractApiErrorMessage, extractApiFieldErrors } from '@/security/apiError'
@@ -42,7 +43,7 @@ async function submit() {
         class="mb-6 inline-flex items-center text-sm text-text-sub-light hover:text-primary"
         to="/user/tickets"
       >
-        <span class="material-symbols-outlined mr-1 text-lg">arrow_back</span>
+        <AppIcon class="mr-1 text-xs" name="arrow_back" />
         Kembali ke Daftar Tiket
       </RouterLink>
 

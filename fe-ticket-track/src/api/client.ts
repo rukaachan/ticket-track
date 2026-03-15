@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { authStorage } from '@/security/authStorage'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000/api'
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? '/api' : 'http://127.0.0.1:8000/api')
 
 let unauthorizedHandler: (() => void | Promise<void>) | null = null
 
@@ -33,6 +33,7 @@ api.interceptors.response.use(
     const status = error?.response?.status
     if (status === 401) {
       authStorage.clearToken()
+      authStorage.clearUser()
       if (unauthorizedHandler) {
         await unauthorizedHandler()
       }

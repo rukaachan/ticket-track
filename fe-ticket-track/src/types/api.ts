@@ -96,6 +96,18 @@ export interface DashboardStatsDto {
   status_distribution: Record<TicketStatus, number>
 }
 
+export interface DashboardRecentTicketDto {
+  id: number
+  code: string
+  title: string
+  status: TicketStatus
+  created_at: string
+}
+
+export interface DashboardOverviewDto extends DashboardStatsDto {
+  unread_notification_count: number
+}
+
 export interface NotificationDto {
   id: number
   type: string

@@ -30,6 +30,7 @@ class DashboardResource extends JsonResource
                 'resolved' => $this['status_distribution']['resolved'],
                 'rejected' => $this['status_distribution']['rejected'],
             ],
+            'unread_notification_count' => $this['unread_notification_count'],
         ];
     }
 }
